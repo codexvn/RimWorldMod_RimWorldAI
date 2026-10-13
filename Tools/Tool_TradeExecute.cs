@@ -13,7 +13,7 @@ namespace RimWorldMCP.Tools
     public class Tool_TradeExecute : ITool, IRequiresAdvanceTick
     {
         public string Name => "trade_execute";
-        public string Description => "派系级虚空交易。传 sell/buy 执行交易，不传则仅预览生成的货物。先用 list_faction_traders 查看可用派系和类型。";
+        public string Description => "派系级虚空交易。**先只传 faction_name 预览该商船全部可购商品（名称/数量/总价），确认有货后再传 buy/sell 执行交易**。不传 buy/sell = 纯预览不花钱。买不到的物品会在明细中标注。先用 list_faction_traders 查看可用派系和类型。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
