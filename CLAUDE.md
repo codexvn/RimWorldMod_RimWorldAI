@@ -189,14 +189,13 @@ MCP 服务生命周期由 `McpServiceManager` 全局单例管理：主菜单 UI 
 
 ## 事件系统
 
-7 个 Harmony Patch 拦截游戏事件 → `NotificationBus` → SSE 推送给客户端。
+3 个核心 Harmony Patch 拦截游戏事件 → `NotificationBus` → SSE 推送给客户端。
 
 | Patch | 位置 | 说明 |
 |-------|------|------|
 | `Hook_Combat.cs` | Harmony/ | `BattleLog.Add` + `Pawn.PostApplyDamage` 双拦截 → 详细战斗事件 + 伤害数字桥接 → `game/combat` 频道 |
 | `Hook_Notification.cs` | Harmony/ | `LetterStack.ReceiveLetter` + `Messages.Message` + `Alert` 拦截；**兼 MCP 启动入口**（`UIRoot_Entry.Init` Postfix） |
 | `Hook_LogFlush.cs` | Harmony/ | 每帧 `McpLog.Flush()` |
-| `Hook_PlanTransparency.cs` | Harmony/ | `Plan.CreateMaterial()` Postfix |
 
 ### 事件分级
 
@@ -316,12 +315,39 @@ mklink /D F:\SteamLibrary\steamapps\common\RimWorld\Mods\RimWorldMCP F:\RiderPro
 
 游戏启动后，MCP 服务自动运行在 `http://localhost:9877`。
 
+## 工具测试流程（mcp_call.py）
+
+日常测试 MCP 工具用 `scripts/mcp_call.py`（仅 Python 标准库），前提是游戏已启动且 mod 已启用。
+
+```bash
+# 调用工具（第二个参数是 JSON 参数，可省略）
+python scripts/mcp_call.py check_map_loaded
+python scripts/mcp_call.py search_map '{"defName":"Steel","page_size":3}'
+python scripts/mcp_call.py take_screenshot '{"pos_x":100,"end_x":140}'
+
+# 列出全部工具
+python scripts/mcp_call.py --list
+
+# 指定端口（默认 19877，与当前 Mod 设置一致；默认端口 9877 时用 --url 切换）
+python scripts/mcp_call.py --url http://localhost:9877 get_game_speed
+```
+
+输出格式：`[OK 18ms] 结果文本...`，工具级错误显示 `[ERROR ...]`。
+
+要点：
+
+- 会话 ID 缓存在 `%TEMP%/rimworld_mcp_test_session.txt`，失效自动重建，无需手动管理。
+- **构建与部署解耦**：`dotnet build` 只写 `publish/.stage/`，随后 `python scripts/deploy_mod.py` 部署到正式目录——游戏运行中也能执行（被锁 DLL 改名挪走换新，进程不受影响，旧文件以 `.locked-<时间戳>` 留名、24 小时后自动清理）。**重启游戏才会加载新版本**。
+- 网格类工具（terrain_grid / get_tile_grid / list_chunks）的参数取决于 Mod 设置的「网格查询模式」：Chunk 模式传 `chunk_id`，坐标模式传 `pos_x/pos_y/end_x/end_y`。
+- 协议层调试或 schema 合规检查用官方 Inspector 的 CLI 模式：
+  `npx @modelcontextprotocol/inspector --cli http://localhost:19877/mcp --transport http --method tools/list`
+
 ## Tool 清单（含 I18N 中文名）
 
 中文名称参见 `resource/Languages/ChineseSimplified/Keyed/RimWorldMCP_Tools.xml`。以下为主要分类概览（完整清单见 `ToolRegistry` 反射注册的全部 `ITool` 实现）。
 
 ### 通用查询
-`get_game_context`（全局状态快照）、`get_session_id`/`set_session_id`、`get_resources`、`check_colony`、`get_work_todos`、`toggle_pause`、`advance_tick`、`get_mcp_latency`、`check_map_loaded`、`get_game_speed`
+`get_game_context`（全局状态快照）、`get_session_id`/`set_session_id`、`get_resources`、`check_colony`、`get_work_todos`、`toggle_pause`、`advance_tick`、`get_mcp_latency`、`check_map_loaded`、`get_game_speed`、`eval`（游戏进程内求值 C# 表达式，DynamicExpresso 反射探查，可用 Find/Current/Prefs/Defs 静态入口访问任意游戏 API，探查新接口首选）
 
 ### 网格查询
 `get_tile_detail`、`get_tile_grid`、`fertility_grid`、`terrain_grid`、`temperature_grid`、`pollution_grid`
@@ -330,10 +356,18 @@ mklink /D F:\SteamLibrary\steamapps\common\RimWorld\Mods\RimWorldMCP F:\RiderPro
 `list_recipes`、`create_production_bill`、`get_bills`、`manage_bill`
 
 ### 建造
-`designate_build`、`designate_room`、`uninstall_building`、`install_minified_thing`
+`designate_build`（单格+旋转）、`designate_build_area`（范围批量，shape 复用官方 DrawStyle 六种形状）、`designate_room`、`uninstall_building`、`install_minified_thing`
 
 ### 标记
-`designate_mine`、`designate_plants_cut`、`designate_harvest`、`designate_deconstruct`、`designate_clear_plants`
+`designate_mine`、`designate_plants_cut`、`designate_harvest`、`designate_deconstruct`、`designate_clear_plants`（以上五个均支持官方 shape 参数）
+
+### 形状（官方 DrawStyle 复用）
+
+区域类工具的 `shape` 参数全部走游戏官方 `DrawStyleDef.DrawStyleWorker.Update(start, end, buffer)`（`Helpers/ShapeCellsHelper.cs`），与玩家拖拽绘制同口径，六种：`FilledRectangle`、`EmptyRectangle`、`FilledOval`、`EmptyOval`、`Line`、`AngledLine`。**禁止**手写形状格子算法。
+
+### 向导（Guides）
+
+`guides/` 目录（随 mod 发布到 `1.7/Assemblies/Guides/`）承载领域知识与提示词模板：`guides/skills/*.md`（23 个领域向导：建造/战斗/医疗/贸易等）与 `guides/prompt.md`（系统提示词模板）。运行期由 `ToolRegistry.LoadGuideResources()` 扫描并以 MCP 标准资源暴露（`resources/list` / `resources/read`，URI 形如 `guide://skills/base-building`），任何 MCP 客户端可直接发现与读取。
 
 ### 存储/种植
 `create_stockpile`、`create_growing_zone`、`set_grower_plant`、`manage_stockpile_filter`、`delete_zone`、`expand_zone`
