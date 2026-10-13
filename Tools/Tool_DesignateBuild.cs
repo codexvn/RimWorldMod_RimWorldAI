@@ -111,7 +111,7 @@ namespace RimWorldMCP.Tools
                     }
                     else if (def.MadeFromStuff)
                     {
-                        stuff = ThingDef.Named("Steel");
+                        stuff = null; // 不指定时让 Designator_Build.StuffDef 自动选最优可用材料
                     }
 
                     if (stuff != null && !def.MadeFromStuff)

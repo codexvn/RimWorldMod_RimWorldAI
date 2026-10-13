@@ -108,7 +108,7 @@ namespace RimWorldMCP.Tools
                             if (stuff == null) return ToolResult.Error($"找不到材料: {stuffDefName}");
                         }
                         else if (def.MadeFromStuff)
-                            stuff = ThingDef.Named("Steel");
+                            stuff = null; // 不指定时让 Designator_Build.StuffDef 自动选最优可用材料（与玩家手动建造一致）
                         if (stuff != null && !def.MadeFromStuff)
                             return ToolResult.Error($"{def.label} 不支持材料选择。");
                     }
