@@ -61,6 +61,8 @@ namespace RimWorldMCP.Tools
             string category = "all";
             if (args != null && args.Value.TryGetProperty("category", out var cat))
                 category = cat.GetString() ?? "all";
+            if (category != "all" && category != "item" && category != "building" && category != "pawn")
+                return ToolResult.Error($"无效的 category \"{category}\"，可选值: all / item / building / pawn");
 
             int page = 1, pageSize = 20;
             if (args?.TryGetProperty("page", out var jp) == true) page = Math.Max(1, jp.GetInt32());
@@ -85,8 +87,9 @@ namespace RimWorldMCP.Tools
                             if (category == "item" && t is Building) continue;
                             if (category == "building" && !(t is Building)) continue;
                             if (t is Blueprint || t is Frame) continue; // 过滤蓝图
+                            if (t is Pawn || t is Plant) continue; // 生物走 pawn 分支，植物不属于物品
 
-                            if (!string.IsNullOrEmpty(defName) && t.def.defName != defName) continue;
+                            if (!string.IsNullOrEmpty(defName) && !string.Equals(t.def.defName, defName, StringComparison.OrdinalIgnoreCase)) continue;
 
                             if (!string.IsNullOrEmpty(keyword))
                             {
@@ -111,7 +114,7 @@ namespace RimWorldMCP.Tools
                         foreach (var p in map.mapPawns.AllPawnsSpawned)
                         {
                             if (p.Fogged()) continue;
-                            if (!string.IsNullOrEmpty(defName) && p.def.defName != defName) continue;
+                            if (!string.IsNullOrEmpty(defName) && !string.Equals(p.def.defName, defName, StringComparison.OrdinalIgnoreCase)) continue;
 
                             if (!string.IsNullOrEmpty(keyword))
                             {
@@ -134,9 +137,13 @@ namespace RimWorldMCP.Tools
 
                     if (results.Count == 0)
                     {
-                        string hint = !string.IsNullOrEmpty(keyword)
-                            ? $"未找到匹配 \"{keyword}\" 的结果。"
-                            : "地图上没有任何匹配的结果。";
+                        string hint;
+                        if (!string.IsNullOrEmpty(defName))
+                            hint = $"未找到 defName \"{defName}\" 的结果（大小写不敏感精确匹配）。";
+                        else if (!string.IsNullOrEmpty(keyword))
+                            hint = $"未找到匹配 \"{keyword}\" 的结果。";
+                        else
+                            hint = "地图上没有任何匹配的结果。";
                         return ToolResult.Success(hint);
                     }
 

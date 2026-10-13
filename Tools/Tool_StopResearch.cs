@@ -26,7 +26,7 @@ namespace RimWorldMCP.Tools
                     return ToolResult.Success("当前没有研究项目在进行中。");
 
                 var projLabel = curProj.label ?? curProj.defName;
-                float progress = Math.Min(1f, rm.GetProgress(curProj));
+                float progress = curProj.ProgressPercent;
 
                 rm.StopProject(curProj);
 

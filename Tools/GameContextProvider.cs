@@ -125,7 +125,7 @@ namespace RimWorldMCP
             if (rm != null)
             {
                 var curProj = rm.GetProject();
-                if (curProj != null) sb.AppendLine($"- 当前: {curProj.label} ({(int)(Math.Min(1f, rm.GetProgress(curProj)) * 100f)}%)");
+                if (curProj != null) sb.AppendLine($"- 当前: {curProj.label} ({(int)(curProj.ProgressPercent * 100f)}%)");
                 else sb.AppendLine("- 当前: 无");
                 try
                 {

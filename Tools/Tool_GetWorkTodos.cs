@@ -354,7 +354,7 @@ namespace RimWorldMCP.Tools
             if (!(bill is Bill_Production production)) return "运行";
             if (production.paused) return "手动暂停";
             if (production.repeatMode == BillRepeatModeDefOf.Forever) return "永久重复";
-            if (production.repeatMode == BillRepeatModeDefOf.RepeatCount) return $"重复 {production.repeatCount}/{production.targetCount}";
+            if (production.repeatMode == BillRepeatModeDefOf.RepeatCount) return $"剩余 {production.repeatCount} 次";
             if (production.repeatMode == BillRepeatModeDefOf.TargetCount) return $"做到 {production.targetCount} 件";
             return production.repeatMode?.label ?? "运行";
         }

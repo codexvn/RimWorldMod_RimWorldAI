@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using Verse;
@@ -98,7 +99,7 @@ namespace RimWorldMCP.Tools
 
                     ScreenshotTaker.TakeNonSteamShot(localFile);
                     // screenshotMode 和相机必须在帧末 Unity CaptureScreenshot 完成后再恢复；
-                    // Unity 在帧末才把文件写入游戏截图目录，随后搬移到临时目录供 Agent 读取
+                    // 1.7 引擎的截图文件写入晚于帧末回调，文件搬移由后台轮询等待完成
                     string gameShotPath = Path.GetFullPath(Path.Combine(GenFilePaths.ScreenshotFolderPath, localFile + ".png"));
                     string targetPath = Path.Combine(ScreenshotDir, localFile + ".png");
                     McpCommandQueue.ScheduleDeferred(() =>
@@ -106,22 +107,26 @@ namespace RimWorldMCP.Tools
                         Find.UIRoot.screenshotMode.Active = false;
                         driver.SetRootPosAndSize(new Vector3(oldView.CenterCell.x, 0f, oldView.CenterCell.z),
                             oldRootSize);
-                        MoveScreenshot(gameShotPath, targetPath);
                     });
+                    _ = Task.Run(() => WaitForAndMoveScreenshot(gameShotPath, targetPath));
 
                     return ToolResult.Success(
                         $"已截取地图区域 ({minX}~{maxX}, {minZ}~{maxZ})。\n" +
-                        $"- 文件将在本帧结束时生成: {targetPath}");
+                        $"- 文件将在截图完成后生成: {targetPath}");
                 }
                 catch (Exception ex) { return ToolResult.Error($"截图失败: {ex.Message}"); }
             });
         }
 
-        /// <summary>把游戏截图目录的产物搬移到临时目录，并清理过期文件（保留 48 小时）</summary>
-        private static void MoveScreenshot(string gameShotPath, string targetPath)
+        /// <summary>后台等待游戏截图文件落成后搬移到临时目录，并清理过期文件（保留 48 小时）</summary>
+        private static void WaitForAndMoveScreenshot(string gameShotPath, string targetPath)
         {
             try
             {
+                var deadline = DateTime.UtcNow.AddSeconds(15);
+                while (!File.Exists(gameShotPath) && DateTime.UtcNow < deadline)
+                    Thread.Sleep(250);
+
                 Directory.CreateDirectory(ScreenshotDir);
                 if (File.Exists(gameShotPath))
                 {
@@ -129,7 +134,7 @@ namespace RimWorldMCP.Tools
                 }
                 else
                 {
-                    McpLog.Warn($"[take_screenshot] 帧末未找到截图文件: {gameShotPath}");
+                    McpLog.Warn($"[take_screenshot] 等待 15 秒后仍未出现截图文件: {gameShotPath}");
                     return;
                 }
 

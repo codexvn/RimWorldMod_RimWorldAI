@@ -81,8 +81,9 @@ namespace RimWorldMCP.Tools
                 _vcache.Remove(key);
             }
             var ship = new TradeShip(kind, faction);
-            ship.GenerateThings();
+            // GenerateThings 内部访问 base.Map（由 passingShipManager 注册后才可用），必须先注册再生成
             map.passingShipManager.AddShip(ship);
+            ship.GenerateThings();
             _vcache[key] = (ship, now);
             return ship;
         }
@@ -116,6 +117,9 @@ namespace RimWorldMCP.Tools
             return await McpCommandQueue.DispatchAsync(() =>
             {
                 TradeShip? virtShip = null;
+                var prevTrader = TradeSession.trader;
+                var prevNegotiator = TradeSession.playerNegotiator;
+                var prevGiftMode = TradeSession.giftMode;
                 try
                 {
                     Map map = Find.CurrentMap;
@@ -157,6 +161,7 @@ namespace RimWorldMCP.Tools
 
                     TradeSession.trader = virtShip;
                     TradeSession.playerNegotiator = pawn;
+                    TradeSession.giftMode = false; // 静态残留的赠送模式会把交易变成送礼物，必须重置
                     var deal = new TradeDeal();
                     var tradeables = (List<Tradeable>)_allTradeablesProp.GetValue(deal);
 
@@ -258,8 +263,10 @@ namespace RimWorldMCP.Tools
                 catch (Exception ex) { return ToolResult.Error($"交易失败: {FormatExceptionChain(ex)}"); }
                 finally
                 {
-                    TradeSession.trader = null!;
-                    TradeSession.playerNegotiator = null!;
+                    // 恢复进入前的现场：玩家可能正开着交易窗口，清空静态成员会击穿它
+                    TradeSession.trader = prevTrader;
+                    TradeSession.playerNegotiator = prevNegotiator;
+                    TradeSession.giftMode = prevGiftMode;
                     // 缓存的商船不销毁，留给后续复用
                 }
             });

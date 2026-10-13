@@ -121,10 +121,9 @@ namespace RimWorldMCP.Tools
                             }
                             else if (prod.repeatMode == BillRepeatModeDefOf.RepeatCount)
                             {
+                                // repeatCount 是倒计时的剩余次数（原版 RepeatInfoText 同口径），游戏不持久化已完成数
                                 modeText = "重复指定次数";
-                                var target = prod.targetCount;
-                                var current = prod.repeatCount;
-                                detailText = $"目标 {target} 次, 已完成 {current} 次";
+                                detailText = $"剩余 {prod.repeatCount} 次";
                             }
                             else if (prod.repeatMode == BillRepeatModeDefOf.TargetCount)
                             {

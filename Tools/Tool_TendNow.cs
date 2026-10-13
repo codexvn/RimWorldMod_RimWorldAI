@@ -139,7 +139,8 @@ namespace RimWorldMCP.Tools
                     float bleedRate = patient.health.hediffSet.BleedRateTotal;
                     if (bleedRate > 0.0001f)
                     {
-                        float bleedPctPerDay = bleedRate * 60000f * 100f;
+                        // BleedRateTotal 本身即每游戏日失血严重度，×100 转百分比即可（游戏健康面板同口径）
+                        float bleedPctPerDay = bleedRate * 100f;
                         int ticksUntilDeath = HealthUtility.TicksUntilDeathDueToBloodLoss(patient);
                         if (ticksUntilDeath < int.MaxValue)
                         {
@@ -161,7 +162,7 @@ namespace RimWorldMCP.Tools
                         sb.AppendLine("- 待治疗伤势:");
                         foreach (var h in tendableHediffs)
                         {
-                            string bleeding = h.BleedRate > 0f ? $" (流血: {h.BleedRate * 60000f:F1}%/天)" : "";
+                            string bleeding = h.BleedRate > 0f ? $" (流血: {h.BleedRate * 100f:F1}%/天)" : "";
                             sb.AppendLine($"  - {h.LabelCap}: 严重度 {h.Severity:F1}{bleeding}");
                         }
                     }

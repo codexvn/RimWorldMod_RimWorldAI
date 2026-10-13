@@ -249,18 +249,21 @@ namespace RimWorldMCP.MapRendering
             var sb = new StringBuilder();
             foreach (var c in usedSymbols)
             {
-                string? label = null;
+                string? entry = null;
                 if (_reverse.TryGetValue(c, out var info))
-                    label = info.Label;
+                {
+                    // defName 是 search_map / get_thing_def 等下游工具的过滤主键，图例必须给出
+                    entry = string.IsNullOrEmpty(info.Label) || info.Label == info.DefName
+                        ? info.DefName
+                        : $"{info.DefName}({info.Label})";
+                }
                 else if (HardcodedLegend.TryGetValue(c, out var hardcoded))
-                    label = hardcoded;
+                    entry = hardcoded;
 
-                if (label == null) continue;
+                if (entry == null) continue;
 
                 if (sb.Length > 0) sb.Append("  ");
-                sb.Append(c);
-                sb.Append('=');
-                sb.Append(label);
+                sb.Append(c).Append('=').Append(entry);
             }
             return sb.ToString();
         }
