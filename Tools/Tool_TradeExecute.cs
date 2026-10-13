@@ -265,7 +265,7 @@ namespace RimWorldMCP.Tools
                     log.AppendLine($"净额: {sellValue - buyValue:+0;-#} 银");
 
                     if (sellValue == 0 && buyValue == 0)
-                        return ToolResult.Error("没有成功匹配到任何物品");
+                        return ToolResult.Error(log.ToString().TrimEnd() + "\n\n没有任何物品被交易（见上方明细：商船没有=X 表示对方不卖此物；库存不足=X 表示名字匹配但数量为零）。");
 
                     if (!deal.TryExecute(out bool actuallyTraded))
                         return ToolResult.Error("交易执行失败");
