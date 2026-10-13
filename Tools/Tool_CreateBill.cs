@@ -110,6 +110,9 @@ namespace RimWorldMCP.Tools
                             bill.repeatMode = BillRepeatModeDefOf.Forever;
                             break;
                         case "TargetCount":
+                            // 官方切换入口（BillRepeatModeUtility）的拦截：多产物配方无法按产物计数
+                            if (!bill.recipe.WorkerCounter.CanCountProducts(bill))
+                                return ToolResult.Error($"配方 {bill.recipe.LabelCap} 不支持目标数量模式（多产物配方无法计数），请改用 RepeatCount 或 Forever。");
                             bill.repeatMode = BillRepeatModeDefOf.TargetCount;
                             bill.targetCount = count;
                             break;

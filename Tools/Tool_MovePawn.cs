@@ -88,9 +88,6 @@ namespace RimWorldMCP.Tools
                             if (!pawn.health.capacities.CapableOf(PawnCapacityDefOf.Moving))
                             { failList.Add($"{pawn.LabelShort}: 无法移动"); continue; }
 
-                            if (!pawn.Drafted && pawn.drafter != null)
-                                pawn.drafter.Drafted = true;
-
                             Job job = JobMaker.MakeJob(JobDefOf.Goto, dest);
                             // Replace: 战斗移动，立即打断
                             if (!JobQueueHelper.TryTake(pawn, job, QueueMode.Replace))

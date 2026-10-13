@@ -15,7 +15,7 @@ namespace RimWorldMCP.Tools
     public class Tool_DesignateBuildArea : ITool, IRequiresAdvanceTick
     {
         public string Name => "designate_build_area";
-        public string Description => "矩形范围批量放置建造蓝图（墙、地板、家具、电线等）。支持 shape：fill=实心(默认)、perimeter=边框、line=直线。电线/导管必须用 line 或 perimeter，禁止 fill 整片铺设。跳过已占用/障碍/迷雾。单格+旋转用 designate_build。";
+        public string Description => "范围批量放置建造蓝图（墙、地板、家具、电线等）。shape 复用官方 DrawStyle 六种形状（默认 FilledRectangle）；电线/导管禁止 FilledRectangle 整片铺设，请用 Line 或 EmptyRectangle。跳过已占用/障碍/迷雾。单格+旋转用 designate_build。";
 
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
@@ -29,9 +29,8 @@ namespace RimWorldMCP.Tools
                 end_y = new { type = "integer", description = "终点/右上 Y 坐标（可选，不传=单格）" },
                 stuff_defName = new { type = "string", description = "建筑材料 DefName（可选），如 Granite, Steel" },
                 rotation = new { type = "string", description = "旋转方向（默认 North）", @enum = new[] { "North", "East", "South", "West" } },
-                shape = new { type = "string", description = "放置形状（默认 fill）。fill=实心矩形；perimeter=仅矩形四边（围墙/环形电线）；line=水平或竖直直线（点对点布线，pos 与 end 必须共线）。电线/导管禁止 fill。", @enum = new[] { "fill", "perimeter", "line" }, @default = "fill" },
+                shape = Helpers.ShapeCellsHelper.ShapeProperty,
                 ignore_unreachable = new { type = "boolean", description = "跳过可达性检测（默认 false）" },
-                check_plan = new { type = "boolean", description = "检查是否在规划区域内（默认 true）" }
             },
             required = new[] { "thingDef_name", "pos_x", "pos_y" }
         });
@@ -62,20 +61,17 @@ namespace RimWorldMCP.Tools
             if (args.Value.TryGetProperty("stuff_defName", out var jStuff))
                 stuffDefName = jStuff.GetString() ?? "";
 
-            string shape = "fill";
+            string shape = "FilledRectangle";
             if (args.Value.TryGetProperty("shape", out var jShape) && jShape.ValueKind == JsonValueKind.String)
             {
-                shape = (jShape.GetString() ?? "fill").Trim().ToLowerInvariant();
-                if (shape != "fill" && shape != "perimeter" && shape != "line")
-                    return ToolResult.Error($"不支持的 shape: {shape}。可选: fill, perimeter, line。");
+                shape = (jShape.GetString() ?? "").Trim();
+                if (!Helpers.ShapeCellsHelper.StyleNames.Any(n => string.Equals(n, shape, StringComparison.OrdinalIgnoreCase)))
+                    return ToolResult.Error($"不支持的 shape: {shape}。可选: {string.Join(", ", Helpers.ShapeCellsHelper.StyleNames)}。");
             }
 
             bool ignore_unreachable = false;
             if (args.Value.TryGetProperty("ignore_unreachable", out var jIgnore) && jIgnore.ValueKind == JsonValueKind.True)
                 ignore_unreachable = true;
-            bool checkPlan = true;
-            if (args.Value.TryGetProperty("check_plan", out var jCP) && jCP.ValueKind == JsonValueKind.False)
-                checkPlan = false;
 
             int rawPosX = posX, rawPosY = posY, rawEndX = endX, rawEndY = endY;
 
@@ -117,20 +113,13 @@ namespace RimWorldMCP.Tools
                             return ToolResult.Error($"{def.label} 不支持材料选择。");
                     }
 
-                    if (IsConduitLike(thingDefName, def) && shape == "fill" && isRange
+                    if (IsConduitLike(thingDefName, def)
+                        && string.Equals(shape, "FilledRectangle", StringComparison.OrdinalIgnoreCase) && isRange
                         && (Math.Abs(rawEndX - rawPosX) > 0 && Math.Abs(rawEndY - rawPosY) > 0))
                     {
                         return ToolResult.Error(
-                            "电线/导管禁止 shape=fill 整片铺设（会浪费钢材）。" +
-                            "请用 shape=line（点对点直线）或 shape=perimeter（矩形边框）。");
-                    }
-
-                    if (shape == "line" && isRange
-                        && rawPosX != rawEndX && rawPosY != rawEndY)
-                    {
-                        return ToolResult.Error(
-                            $"shape=line 要求起点与终点共线（同 X 或同 Y）。" +
-                            $"当前 ({rawPosX},{rawPosY})~({rawEndX},{rawEndY}) 不共线；请改用 line 分段，或 perimeter/fill。");
+                            "电线/导管禁止 FilledRectangle 整片铺设（会浪费钢材）。" +
+                            "请用 shape=Line（点对点直线，支持斜线）或 EmptyRectangle（矩形边框）。");
                     }
 
                     int minX = Math.Min(posX, endX), maxX = Math.Max(posX, endX);
@@ -140,10 +129,14 @@ namespace RimWorldMCP.Tools
                     if (area.IsEmpty)
                         return ToolResult.Error($"范围 ({minX},{minZ})~({maxX},{maxZ}) 完全在地图外。");
 
+                    // 官方 DrawStyle 形状（与玩家拖拽绘制同口径），默认 FilledRectangle 等价原实心矩形
+                    var shapeCellSet = new HashSet<IntVec3>(Helpers.ShapeCellsHelper.Resolve(shape,
+                        new IntVec3(area.minX, 0, area.minZ), new IntVec3(area.maxX, 0, area.maxZ))!);
+
                     if (!ignore_unreachable)
                     {
                         var colonists = PawnsFinder.AllMaps_FreeColonistsSpawned;
-                        var sampleCells = area.Cells.Where(c => MatchesShape(c, area, shape)).Take(20).ToList();
+                        var sampleCells = area.Cells.Where(c => shapeCellSet.Contains(c)).Take(20).ToList();
                         if (sampleCells.Count == 0)
                             sampleCells = area.Cells.Take(20).ToList();
                         if (!sampleCells.Any(cell => colonists.Any(c => c.CanReach(cell, PathEndMode.ClosestTouch, Danger.Deadly))))
@@ -162,14 +155,14 @@ namespace RimWorldMCP.Tools
                         }
                     }
 
-                    int placed = 0, skippedFog = 0, skippedBlocked = 0, skippedPlan = 0, skippedShape = 0;
+                    int placed = 0, skippedFog = 0, skippedBlocked = 0, skippedShape = 0;
 
                     if (isFloor)
                     {
                         var floorDes = new Designator_Build(terrainDef);
                         foreach (IntVec3 cell in area)
                         {
-                            if (!MatchesShape(cell, area, shape)) { skippedShape++; continue; }
+                            if (!shapeCellSet.Contains(cell)) { skippedShape++; continue; }
                             if (cell.Fogged(map)) { skippedFog++; continue; }
                             if (!floorDes.CanDesignateCell(cell).Accepted) { skippedBlocked++; continue; }
                             floorDes.DesignateSingleCell(cell);
@@ -189,10 +182,9 @@ namespace RimWorldMCP.Tools
 
                         foreach (IntVec3 cell in area)
                         {
-                            if (!MatchesShape(cell, area, shape)) { skippedShape++; continue; }
+                            if (!shapeCellSet.Contains(cell)) { skippedShape++; continue; }
                             if (cell.Fogged(map)) { skippedFog++; continue; }
                             if (!designator.CanDesignateCell(cell).Accepted) { skippedBlocked++; continue; }
-                            if (checkPlan && map.planManager.PlanAt(cell) == null) { skippedPlan++; continue; }
                             designator.DesignateSingleCell(cell);
                             placed++;
                         }
@@ -200,21 +192,14 @@ namespace RimWorldMCP.Tools
 
                     var sb = new StringBuilder();
                     var label = isFloor ? terrainDef!.label : def!.label;
-                    string shapeLabel = shape switch
-                    {
-                        "perimeter" => "边框",
-                        "line" => "直线",
-                        _ => "实心"
-                    };
                     sb.Append(isRange
-                        ? $"已放置 {placed} 个 {label}（{thingDefName}），shape={shape}({shapeLabel})，范围 ({minX},{minZ})~({maxX},{maxZ})"
+                        ? $"已放置 {placed} 个 {label}（{thingDefName}），shape={shape}，范围 ({minX},{minZ})~({maxX},{maxZ})"
                         : $"已放置 {placed} 个 {label}（{thingDefName}），坐标 ({posX},{posY})");
 
                     var details = new List<string>();
                     if (skippedBlocked > 0) details.Add($"不可放置 {skippedBlocked} 格");
                     if (skippedFog > 0) details.Add($"迷雾 {skippedFog} 格");
-                    if (skippedPlan > 0) details.Add($"非规划区 {skippedPlan} 格");
-                    if (skippedShape > 0 && shape != "fill") details.Add($"非形状区 {skippedShape} 格");
+                    if (skippedShape > 0 && !string.Equals(shape, "FilledRectangle", StringComparison.OrdinalIgnoreCase)) details.Add($"非形状区 {skippedShape} 格");
                     if (details.Count > 0) sb.Append("（跳过：" + string.Join("，", details) + "）");
                     sb.Append("。");
 
@@ -238,28 +223,6 @@ namespace RimWorldMCP.Tools
         }
 
         /// <summary>判断格子是否属于当前 shape。</summary>
-        private static bool MatchesShape(IntVec3 cell, CellRect area, string shape)
-        {
-            if (shape == "fill" || string.IsNullOrEmpty(shape))
-                return true;
-
-            if (shape == "line")
-            {
-                // line 经校验后 area 本身已是 1 宽直线，全部保留
-                return area.Width == 1 || area.Height == 1;
-            }
-
-            if (shape == "perimeter")
-            {
-                // 1×N / N×1 时整条都是边
-                if (area.Width <= 1 || area.Height <= 1)
-                    return true;
-                return cell.x == area.minX || cell.x == area.maxX
-                    || cell.z == area.minZ || cell.z == area.maxZ;
-            }
-
-            return true;
-        }
 
         private static bool IsConduitLike(string thingDefName, ThingDef? def)
         {

@@ -25,6 +25,12 @@ namespace RimWorldMCP.Tools
             }
         });
 
+        /// <summary>工作台的统一枚举顺序（defName → thingIDNumber）。get_bills 与 manage_bill 的
+        /// 全局索引都以它为基准，任何一侧改变排序都会造成索引错位、操作到错误的单据</summary>
+        internal static List<Building_WorkTable> SortedWorkTables(Map map) =>
+            map.listerBuildings.AllBuildingsColonistOfClass<Building_WorkTable>()
+                .OrderBy(t => t.def?.defName ?? "").ThenBy(t => t.thingIDNumber).ToList();
+
         public async Task<ToolResult> ExecuteAsync(JsonElement? args)
         {
             var filter = "";
@@ -41,8 +47,7 @@ namespace RimWorldMCP.Tools
                 if (map == null)
                     return ToolResult.Error("当前没有可用地图。");
 
-                var tables = map.listerBuildings.AllBuildingsColonistOfClass<Building_WorkTable>()
-                    .OrderBy(t => t.def?.defName ?? "").ThenBy(t => t.thingIDNumber).ToList();
+                var tables = SortedWorkTables(map);
                 if (tables.Count == 0)
                     return ToolResult.Success("当前殖民地没有任何工作台。");
 
@@ -59,17 +64,15 @@ namespace RimWorldMCP.Tools
                     if (bills == null || bills.Count == 0)
                         continue;
 
-                    // 按工作台过滤
-                    if (!string.IsNullOrEmpty(filter))
-                    {
-                        if (tableLabel.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0 &&
-                            tableDefName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
-                            continue;
-                    }
+                    // 过滤只影响展示：全局索引跨全部工作台连续编号，与 manage_bill 的定位体系一致
+                    bool tableMatches = string.IsNullOrEmpty(filter) ||
+                        tableLabel.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        tableDefName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
 
                     foreach (var bill in bills)
                     {
-                        billEntries.Add((table, idx, bill));
+                        if (tableMatches)
+                            billEntries.Add((table, idx, bill));
                         idx++;
                     }
                 }
@@ -128,8 +131,11 @@ namespace RimWorldMCP.Tools
                             else if (prod.repeatMode == BillRepeatModeDefOf.TargetCount)
                             {
                                 modeText = "目标数量";
-                                var target = prod.targetCount;
-                                detailText = $"目标 {target} 件";
+                                // 官方 RepeatInfoText 口径：实时统计库存产物数 / 目标数
+                                int counted = 0;
+                                try { counted = prod.recipe.WorkerCounter.CountProducts(prod); }
+                                catch (Exception ex) { McpLog.Debug($"[get_bills] 统计产物失败: {ex.Message}"); }
+                                detailText = $"当前 {counted} / 目标 {prod.targetCount} 件";
                             }
                             else
                             {

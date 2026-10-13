@@ -65,6 +65,10 @@ namespace RimWorldMCP.Tools
                     if (!recipe.IsSurgery)
                         return ToolResult.Error($"{recipe.label} ({recipeDefName}) 不是手术配方，不能通过安排手术执行。");
 
+                    // 官方手术 UI 的可用性拦截（缺原料/设施/技能），避免挂出永远无人执行的手术单
+                    if (!recipe.AvailableNow || !recipe.Worker.AvailableReport(pawn, null).Accepted)
+                        return ToolResult.Error($"{recipe.label} 当前不可用（可能缺少原料、设施或技能不足），请用 get_available_surgeries 查看可安排的手术。");
+
                     // 查找身体部位（如果指定）
                     BodyPartRecord? targetPart = null;
                     if (!string.IsNullOrEmpty(bodyPartFilter))

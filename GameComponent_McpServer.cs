@@ -24,6 +24,8 @@ namespace RimWorldMCP
             CurrentSessionId = _sessionId;
             DeteriorationTracker.Reset();
             TrappedColonistTracker.Reset();
+            Tool_TradeExecute.ClearCache();
+            NotificationBus.Reset();
             StartMcpSession();
         }
 
@@ -34,6 +36,8 @@ namespace RimWorldMCP
             CurrentSessionId = _sessionId;
             DeteriorationTracker.Reset();
             TrappedColonistTracker.Reset();
+            Tool_TradeExecute.ClearCache();
+            NotificationBus.Reset();
             StartMcpSession();
         }
 
@@ -57,7 +61,7 @@ namespace RimWorldMCP
             McpLog.Flush();
             McpCommandQueue.ProcessPending();
             Tool_AdvanceTick.ProcessPending();
-            Tool_AdvanceTick.LowSpeedTick();
+            GamePaceEnforcer.GameTick();
             Tool_SetPrisonerPolicy.ProcessPendingAutoPolicies();
             McpCommandQueue.ProcessDeferredCleanup();
             CameraHelper.AutoTrackColonistsTick();

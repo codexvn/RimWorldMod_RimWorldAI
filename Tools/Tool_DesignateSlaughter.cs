@@ -44,6 +44,7 @@ namespace RimWorldMCP.Tools
             {
                 var map = Find.CurrentMap;
                 if (map == null) return ToolResult.Error("当前没有可用地图。");
+                var designator = new Designator_Slaughter();
                 int count = 0;
                 var names = new List<string>();
                 for (int x = minX; x <= maxX; x++)
@@ -54,12 +55,9 @@ namespace RimWorldMCP.Tools
                         foreach (var t in cell.GetThingList(map))
                         {
                             if (t is not Pawn pawn) continue;
-                            if (!pawn.IsAnimal || pawn.Faction != Faction.OfPlayer) continue;
-                            if (pawn.InAggroMentalState) continue;
-                            if (map.designationManager.DesignationOn(pawn, DesignationDefOf.Slaughter) != null) continue;
-                            map.designationManager.AddDesignation(new Designation(pawn, DesignationDefOf.Slaughter));
-                            var release = map.designationManager.DesignationOn(pawn, DesignationDefOf.ReleaseAnimalToWild);
-                            if (release != null) map.designationManager.RemoveDesignation(release);
+                            // 官方设计器串联全部守卫（驯养动物、狂暴态、防重复、放生互斥清理）
+                            if (!designator.CanDesignateThing(pawn).Accepted) continue;
+                            designator.DesignateThing(pawn);
                             count++;
                             names.Add(pawn.LabelShort);
                         }

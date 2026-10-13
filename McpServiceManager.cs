@@ -43,12 +43,13 @@ namespace RimWorldMCP
                 _host = new SimpleMspServer.McpServiceHost(port, host,
                     new SimpleMspServer.DelegateMspLog(McpLog.Info));
                 _host.RegisterProvider(toolRegistry);
+                toolRegistry.LoadGuideResources();
 
                 McpLog.Info("Step 5/5: 启动 HTTP 监听...");
                 _host.Start();
 
                 if (_host.IsRunning)
-                    McpLog.Info($"MCP 服务已启动: http://{host}:{port}");
+                    McpLog.Info($"MCP 服务已启动 v{typeof(McpServiceManager).Assembly.GetName().Version}: http://{host}:{port}");
                 else
                 {
                     _host.Dispose();

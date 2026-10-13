@@ -19,7 +19,7 @@ namespace RimWorldMCP.Tools
                 speed = new
                 {
                     type = "string",
-                    description = "可选。目标速度: paused(暂停), normal(1x), fast(2x), superfast(3x), ultrafast(最快)"
+                    description = "可选。目标速度: paused(暂停), half(0.5 倍速交替), normal(1x), fast(2x), superfast(3x), ultrafast(最快)"
                 }
             }
         });
@@ -51,8 +51,17 @@ namespace RimWorldMCP.Tools
                     if (args != null && args.Value.TryGetProperty("speed", out var jSpeed) && jSpeed.ValueKind == JsonValueKind.String)
                     {
                         var key = jSpeed.GetString()?.ToLowerInvariant() ?? "";
+                        if (key == "half")
+                        {
+                            // 0.5 倍速：1 倍速与暂停按真实时间交替（GamePaceEnforcer 驱动）
+                            GamePaceEnforcer.HalfSpeedMode = true;
+                            if (tm.Paused) tm.TogglePaused();
+                            return ToolResult.Success("游戏速度已设为 0.5 倍速（1 倍速/暂停交替）。用其他速度或暂停可退出半速模式。");
+                        }
                         if (!_speedMap.TryGetValue(key, out var entry))
-                            return ToolResult.Error($"无效速度值 '{key}'。可选: paused, normal, fast, superfast, ultrafast");
+                            return ToolResult.Error($"无效速度值 '{key}'。可选: paused, half, normal, fast, superfast, ultrafast");
+
+                        GamePaceEnforcer.StopHalfSpeed();
 
                         if (entry.speed == TimeSpeed.Paused)
                         {
@@ -65,10 +74,14 @@ namespace RimWorldMCP.Tools
                             if (tm.Paused) tm.TogglePaused(); // 确保非暂停
                         }
 
-                        return ToolResult.Success($"游戏速度已设为 {entry.label}。");
+                        var freezeNote = RimWorldMCPMod.Instance?.Settings is { AgentFreezeGame: true }
+                            ? "（注意：AI 管理模式下非 advance 窗口会被自动暂停；推进时间请用 advance_tick）"
+                            : "";
+                        return ToolResult.Success($"游戏速度已设为 {entry.label}。{freezeNote}");
                     }
 
-                    // 无参数：切换暂停（原有行为）
+                    // 无参数：切换暂停（原有行为；暂停同时退出半速模式）
+                    GamePaceEnforcer.StopHalfSpeed();
                     if (wasPaused)
                         tm.CurTimeSpeed = TimeSpeed.Superfast;
                     else
@@ -96,8 +109,8 @@ namespace RimWorldMCP.Tools
                         }
                     }
 
-                    // 检查 ForcePaused（即使切换到 Normal 也保持暂停的窗口）
-                    if (tm.ForcePaused && !nowPaused)
+                    // 检查 ForcePaused（强制暂停窗口：Paused 含 ForcePaused，须单独判断才能收集原因）
+                    if (tm.ForcePaused)
                     {
                         reasons.Add("游戏被强制暂停，原因可能是：");
                         var ws = Find.WindowStack;

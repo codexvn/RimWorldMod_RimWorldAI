@@ -7,6 +7,7 @@
   <RimWorldMCP_Tool_get_work_todos>待办工作</RimWorldMCP_Tool_get_work_todos>
   <RimWorldMCP_Tool_toggle_pause>切换暂停</RimWorldMCP_Tool_toggle_pause>
   <RimWorldMCP_Tool_advance_tick>推进时间</RimWorldMCP_Tool_advance_tick>
+  <RimWorldMCP_Tool_eval>执行表达式（反射探查）</RimWorldMCP_Tool_eval>
   <RimWorldMCP_Tool_check_map_loaded>地图加载状态</RimWorldMCP_Tool_check_map_loaded>
   <RimWorldMCP_Tool_get_game_speed>游戏速度</RimWorldMCP_Tool_get_game_speed>
   <RimWorldMCP_Tool_get_mcp_latency>MCP延迟</RimWorldMCP_Tool_get_mcp_latency>
@@ -16,9 +17,6 @@
   <!-- 网格查询 -->
   <RimWorldMCP_Tool_get_tile_detail>坐标详情</RimWorldMCP_Tool_get_tile_detail>
   <RimWorldMCP_Tool_observe_area>观察标记</RimWorldMCP_Tool_observe_area>
-  <RimWorldMCP_Tool_plan_add>添加规划</RimWorldMCP_Tool_plan_add>
-  <RimWorldMCP_Tool_plan_list>规划列表</RimWorldMCP_Tool_plan_list>
-  <RimWorldMCP_Tool_plan_remove>删除规划</RimWorldMCP_Tool_plan_remove>
   <RimWorldMCP_Tool_get_tile_grid>网格地图</RimWorldMCP_Tool_get_tile_grid>
   <RimWorldMCP_Tool_list_chunks>Chunk列表</RimWorldMCP_Tool_list_chunks>
   <RimWorldMCP_Tool_fertility_grid>肥沃度图</RimWorldMCP_Tool_fertility_grid>
@@ -126,7 +124,6 @@
   <RimWorldMCP_Tool_dismiss_notification>关闭通知</RimWorldMCP_Tool_dismiss_notification>
 
   <!-- Agent 内部工具 -->
-  <RimWorldMCP_Tool_enter_plan>进入计划</RimWorldMCP_Tool_enter_plan>
   <RimWorldMCP_Tool_enter_act>进入执行</RimWorldMCP_Tool_enter_act>
   <RimWorldMCP_Tool_get_skills>领域技能</RimWorldMCP_Tool_get_skills>
   <RimWorldMCP_Tool_active_skill>加载知识库</RimWorldMCP_Tool_active_skill>

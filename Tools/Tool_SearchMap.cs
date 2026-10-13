@@ -87,7 +87,7 @@ namespace RimWorldMCP.Tools
                             if (category == "item" && t is Building) continue;
                             if (category == "building" && !(t is Building)) continue;
                             if (t is Blueprint || t is Frame) continue; // 过滤蓝图
-                            if (t is Pawn || t is Plant) continue; // 生物走 pawn 分支，植物不属于物品
+                            if (t is Pawn || t is Plant || t is Filth) continue; // 生物走 pawn 分支，植物/脏污不属于物品
 
                             if (!string.IsNullOrEmpty(defName) && !string.Equals(t.def.defName, defName, StringComparison.OrdinalIgnoreCase)) continue;
 

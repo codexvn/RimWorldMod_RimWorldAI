@@ -35,17 +35,18 @@ namespace RimWorldMCP.Tools
                 if (map == null) return ToolResult.Error("当前没有可用地图。");
                 var target = map.mapPawns.AllPawnsSpawned.FirstOrDefault(p => p.thingIDNumber == targetId);
                 if (target == null) return ToolResult.Error($"找不到目标 ID={targetId}");
-                if (!target.AnimalOrWildMan() || target.IsPrisonerInPrisonCell())
-                    return ToolResult.Error($"{target.LabelShort} 不是野生动物。");
-                if (target.Faction?.def.humanlikeFaction == true)
-                    return ToolResult.Error($"{target.LabelShort} 不属于野生动物。");
+                var huntDesignator = new Designator_Hunt();
+                var huntCheck = huntDesignator.CanDesignateThing(target);
+                if (!huntCheck.Accepted)
+                    return ToolResult.Error($"{target.LabelShort} 无法标记狩猎：{huntCheck.Reason}");
                 if (!allowDangerous && IsDangerousAnimal(target, out var dangerReason))
                     return ToolResult.Error($"{target.LabelShort} 是危险动物（{dangerReason}）。如需狩猎请传 allow_dangerous=true。");
-                map.designationManager.RemoveAllDesignationsOn(target, false);
-                map.designationManager.AddDesignation(new Designation(target, DesignationDefOf.Hunt));
-                float wildness = 0f;
-                try { wildness = target.GetStatValue(StatDefOf.Wildness, true, -1); } catch (Exception ex) { McpLog.Info($"[designate_hunt] 读取野性失败: {ex.Message}"); }
-                var risk = wildness > 0 ? $"（反击概率 {wildness * 100:F0}%）" : "";
+                huntDesignator.DesignateThing(target);
+                // 官方口径的受击报复概率（Designator_Hunt 的警告同源）；Wildness 是驯服难度，不是反击概率
+                float manhunterChance = 0f;
+                try { manhunterChance = PawnUtility.GetManhunterOnDamageChance(target, null); }
+                catch (Exception ex) { McpLog.Info($"[designate_hunt] 读取报复概率失败: {ex.Message}"); }
+                var risk = $"（受击报复概率 {manhunterChance * 100:F0}%）";
                 return ToolResult.Success($"已标记 {target.LabelShort}{risk} 为狩猎目标。");
             });
         }

@@ -16,7 +16,11 @@ namespace RimWorldMCP.Tools
             required = new string[] { }
         });
 
-        public Task<ToolResult> ExecuteAsync(JsonElement? args) => Task.FromResult(Execute(args));
+        public async Task<ToolResult> ExecuteAsync(JsonElement? args)
+        {
+            // 扫描遍历 listerThings.AllThings（主线程随时增删的裸列表），必须在主线程执行
+            return await McpCommandQueue.DispatchAsync(() => Execute(args));
+        }
 
         private static ToolResult Execute(JsonElement? args)
         {

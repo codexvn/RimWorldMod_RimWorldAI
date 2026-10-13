@@ -68,8 +68,10 @@ namespace RimWorldMCP.Tools
                     if (target.Faction != null && target.Faction.HostileTo(Faction.OfPlayer))
                         return ToolResult.Error("敌对目标，无法救援。");
 
-                    if (!HealthAIUtility.ShouldSeekMedicalRest(target) && !target.ageTracker.CurLifeStage.alwaysDowned)
-                        return ToolResult.Error("该目标无需医疗救援。");
+                    // 官方 RescuePawn provider 口径：可救 = 需要医疗休养 或 非长期卧倒阶段；
+                    // 健康的长期卧倒者（婴儿）走 Childcare 流程，不经救援
+                    if (!HealthAIUtility.ShouldSeekMedicalRest(target) && target.ageTracker.CurLifeStage.alwaysDowned)
+                        return ToolResult.Error("该目标无需救援（健康的长期卧倒者请使用育儿/搬运流程）。");
 
                     if (target.playerSettings?.medCare == MedicalCareCategory.NoCare)
                         return ToolResult.Error("该目标医疗设置为无，无法救援。");

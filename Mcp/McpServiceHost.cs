@@ -308,7 +308,7 @@ namespace SimpleMspServer
                                 .FirstOrDefault(r => string.Equals(r.Uri, uri, StringComparison.Ordinal))
                                 ?.MimeType;
                             if (string.IsNullOrWhiteSpace(mimeType))
-                                mimeType = "te xt/plain";
+                                mimeType = "text/plain";
 
                             return new ValueTask<ReadResourceResult>(new ReadResourceResult
                             {

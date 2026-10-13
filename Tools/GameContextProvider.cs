@@ -223,14 +223,5 @@ namespace RimWorldMCP
 
             return sb.ToString().TrimEnd();
         }
-
-        public static string BuildColonyOverview(Map map, List<Pawn> colonists, int colonistCount)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine(BuildPauseStatus());
-            sb.AppendLine();
-            sb.Append(BuildGameContext());
-            return sb.ToString().TrimEnd();
-        }
     }
 }

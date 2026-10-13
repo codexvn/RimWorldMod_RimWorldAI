@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using System.Linq;
 using Verse;
 using Verse.AI;
@@ -23,6 +24,7 @@ namespace RimWorldMCP.Tools
                 pos_y = new { type = "integer", description = "起点 Y 坐标（垂直）" },
                 end_x = new { type = "integer", description = "终点 X 坐标（可选，与 end_y 配对划定矩形范围）" },
                 end_y = new { type = "integer", description = "终点 Y 坐标（可选，与 end_x 配对划定矩形范围）" },
+                shape = Helpers.ShapeCellsHelper.ShapeProperty,
                 ignore_unreachable = new { type = "boolean", description = "跳过可达性检测（默认 false）" }
             },
             required = new[] { "pos_x", "pos_y" }
@@ -73,7 +75,13 @@ namespace RimWorldMCP.Tools
                     var designator = new Designator_PlantsHarvest();
                     int designated = 0, skipped = 0;
 
-                    foreach (IntVec3 cell in area)
+                    IEnumerable<IntVec3> cells = area;
+                    if (!Helpers.ShapeCellsHelper.TryResolve(args, new IntVec3(area.minX, 0, area.minZ), new IntVec3(area.maxX, 0, area.maxZ), out var shapeCells, out var shapeErr))
+                        return ToolResult.Error(shapeErr!);
+                    if (shapeCells != null)
+                        cells = shapeCells.Where(c => c.InBounds(map)).ToList();
+
+                    foreach (IntVec3 cell in cells)
                     {
                         if (cell.Fogged(map)) { skipped++; continue; }
                         if (!designator.CanDesignateCell(cell).Accepted) { skipped++; continue; }

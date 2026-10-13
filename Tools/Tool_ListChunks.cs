@@ -33,8 +33,8 @@ namespace RimWorldMCP.Tools
                 return ToolResult.Error("缺少必填参数: pos_y");
 
             int endX = posX, endY = posY;
-            if (args.Value.TryGetProperty("end_x", out var jEx)) jEx.TryGetInt32(out endX);
-            if (args.Value.TryGetProperty("end_y", out var jEy)) jEy.TryGetInt32(out endY);
+            if (args.Value.TryGetProperty("end_x", out var jEx) && jEx.TryGetInt32(out var exV)) endX = exV;
+            if (args.Value.TryGetProperty("end_y", out var jEy) && jEy.TryGetInt32(out var eyV)) endY = eyV;
 
             int minX = Math.Min(posX, endX), maxX = Math.Max(posX, endX);
             int minZ = Math.Min(posY, endY), maxZ = Math.Max(posY, endY);

@@ -39,39 +39,51 @@
       <Private>False</Private>
     </Reference>
     <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
+    <PackageReference Include="DynamicExpresso.Core" Version="2.19.6" />
   </ItemGroup>
 
   <ItemGroup>
     <None Include="CLAUDE.md" />
   </ItemGroup>
 
-  <!-- Clean / Rebuild：清理 bin + publish -->
+  <PropertyGroup>
+    <!-- 构建产物先落暂存目录；正式目录 publish\RimWorldMCP 由 scripts/deploy_mod.py 部署，
+         避免游戏运行锁定 DLL 导致构建失败、以及构建失败清空已部署 mod -->
+    <StageDir>$(MSBuildProjectDirectory)\publish\.stage\RimWorldMCP</StageDir>
+  </PropertyGroup>
+
+  <!-- Clean / Rebuild：清理 bin + 暂存目录 -->
   <Target Name="CleanExtras" AfterTargets="Clean">
-    <RemoveDir Directories="$(MSBuildProjectDirectory)\bin;$(MSBuildProjectDirectory)\publish\RimWorldMCP" ContinueOnError="true" />
+    <RemoveDir Directories="$(MSBuildProjectDirectory)\bin;$(StageDir)" ContinueOnError="true" />
   </Target>
-  <!-- Build 前清空 publish -->
-  <Target Name="CleanPublish" BeforeTargets="CoreCompile">
-    <RemoveDir Directories="$(MSBuildProjectDirectory)\publish\RimWorldMCP" ContinueOnError="true" />
+  <!-- Build 前清空暂存目录 -->
+  <Target Name="CleanStage" BeforeTargets="CoreCompile">
+    <RemoveDir Directories="$(StageDir)" ContinueOnError="true" />
   </Target>
 
-  <!-- 构建完成后：复制 DLL + 依赖到 publish -->
+  <!-- 构建完成后：复制 DLL + 依赖到暂存目录 -->
   <Target Name="PublishMCP" AfterTargets="Build">
-    <MakeDir Directories="$(MSBuildProjectDirectory)\publish\RimWorldMCP\1.7\Assemblies" />
+    <MakeDir Directories="$(StageDir)\1.7\Assemblies" />
     <ItemGroup>
       <PublishDlls Include="$(OutputPath)*.dll" Exclude="$(OutputPath)Assembly-CSharp.dll;$(OutputPath)UnityEngine*.dll;$(OutputPath)0Harmony.dll;$(OutputPath)System.Net.Http.dll" />
     </ItemGroup>
-    <Copy SourceFiles="@(PublishDlls)" DestinationFolder="$(MSBuildProjectDirectory)\publish\RimWorldMCP\1.7\Assemblies" />
-    <Delete Files="$(MSBuildProjectDirectory)\publish\RimWorldMCP\1.7\Assemblies\$(AssemblyName).pdb" />
+    <Copy SourceFiles="@(PublishDlls)" DestinationFolder="$(StageDir)\1.7\Assemblies" />
+    <Delete Files="$(StageDir)\1.7\Assemblies\$(AssemblyName).pdb" />
     <!-- MOD 元数据 -->
     <ItemGroup>
       <LangFiles Include="$(MSBuildProjectDirectory)\resource\Languages\**\*" />
     </ItemGroup>
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\resource\Symbols.json" DestinationFolder="$(MSBuildProjectDirectory)\publish\RimWorldMCP\1.7\Assemblies" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\resource\About\About.xml" DestinationFolder="$(MSBuildProjectDirectory)\publish\RimWorldMCP\About" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\resource\About\Preview.png" DestinationFolder="$(MSBuildProjectDirectory)\publish\RimWorldMCP\About" Condition="Exists('$(MSBuildProjectDirectory)\resource\About\Preview.png')" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\resource\About\PublishedFileId.txt" DestinationFolder="$(MSBuildProjectDirectory)\publish\RimWorldMCP\About" Condition="Exists('$(MSBuildProjectDirectory)\resource\About\PublishedFileId.txt')" />
-    <Copy SourceFiles="@(LangFiles)" DestinationFolder="$(MSBuildProjectDirectory)\publish\RimWorldMCP\Languages\%(RecursiveDir)" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\README.md" DestinationFolder="$(MSBuildProjectDirectory)\publish\RimWorldMCP" Condition="Exists('$(MSBuildProjectDirectory)\README.md')" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\resource\Symbols.json" DestinationFolder="$(StageDir)\1.7\Assemblies" />
+    <!-- 向导（skills + 提示词）随 mod 发布，运行期经 MCP resources 暴露 -->
+    <ItemGroup>
+      <GuideFiles Include="$(MSBuildProjectDirectory)\guides\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(GuideFiles)" DestinationFolder="$(StageDir)\1.7\Assemblies\Guides\%(RecursiveDir)" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\resource\About\About.xml" DestinationFolder="$(StageDir)\About" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\resource\About\Preview.png" DestinationFolder="$(StageDir)\About" Condition="Exists('$(MSBuildProjectDirectory)\resource\About\Preview.png')" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\resource\About\PublishedFileId.txt" DestinationFolder="$(StageDir)\About" Condition="Exists('$(MSBuildProjectDirectory)\resource\About\PublishedFileId.txt')" />
+    <Copy SourceFiles="@(LangFiles)" DestinationFolder="$(StageDir)\Languages\%(RecursiveDir)" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\README.md" DestinationFolder="$(StageDir)" Condition="Exists('$(MSBuildProjectDirectory)\README.md')" />
   </Target>
 
 </Project>

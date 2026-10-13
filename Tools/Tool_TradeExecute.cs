@@ -75,9 +75,13 @@ namespace RimWorldMCP.Tools
                     _vcache[key] = (entry.ship, now); // 刷新 tick 防过期
                     return entry.ship;
                 }
-                // 过期 → 清理旧船
-                entry.ship.Depart();
-                map.passingShipManager.RemoveShip(entry.ship);
+                // 过期或已自然离港 → 清理缓存。已离港的船 base.Map 为 null，
+                // 再调 Depart() 会空引用（由游戏 tick 驱动 40000 tick 后自动离港）
+                if (!entry.ship.Departed)
+                {
+                    entry.ship.Depart();
+                    map.passingShipManager.RemoveShip(entry.ship);
+                }
                 _vcache.Remove(key);
             }
             var ship = new TradeShip(kind, faction);
@@ -88,13 +92,23 @@ namespace RimWorldMCP.Tools
             return ship;
         }
 
-        /// <summary>清理所有缓存的虚拟商船</summary>
+        /// <summary>清理所有缓存的虚拟商船（切档/重开时调用，防止跨存档持有失效船）</summary>
         public static void ClearCache()
         {
             foreach (var kv in _vcache)
             {
-                kv.Value.ship.Depart();
-                Find.CurrentMap?.passingShipManager.RemoveShip(kv.Value.ship);
+                try
+                {
+                    if (!kv.Value.ship.Departed)
+                    {
+                        kv.Value.ship.Depart();
+                        Find.CurrentMap?.passingShipManager.RemoveShip(kv.Value.ship);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    McpLog.Warn($"[Trade] 清理虚拟商船异常: {ex.GetType().Name}: {ex.Message}");
+                }
             }
             _vcache.Clear();
         }

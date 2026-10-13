@@ -75,8 +75,8 @@ namespace RimWorldMCP.Tools
                 if (!args.Value.TryGetProperty("pos_y", out var jY) || !jY.TryGetInt32(out posY))
                     return ToolResult.Error("缺少必填参数: pos_y");
                 endX = posX; endY = posY;
-                if (args.Value.TryGetProperty("end_x", out var jEx)) jEx.TryGetInt32(out endX);
-                if (args.Value.TryGetProperty("end_y", out var jEy)) jEy.TryGetInt32(out endY);
+                if (args.Value.TryGetProperty("end_x", out var jEx) && jEx.TryGetInt32(out var exV)) endX = exV;
+                if (args.Value.TryGetProperty("end_y", out var jEy) && jEy.TryGetInt32(out var eyV)) endY = eyV;
             }
 
             int minX = Math.Min(posX, endX), maxX = Math.Max(posX, endX);
@@ -236,6 +236,21 @@ namespace RimWorldMCP.Tools
         public (int minX, int minZ, int maxX, int maxZ)? GetTargetRange(JsonElement? args)
         {
             if (args == null) return null;
+
+            // Chunk 模式下 ExecuteAsync 只收 chunk_id，视角跟随必须能解析 chunk（与 get_tile_grid 同构）
+            var mode = RimWorldMCPMod.Instance?.Settings?.GridQueryMode ?? GridQueryMode.Chunk;
+            if (mode == GridQueryMode.Chunk)
+            {
+                if (!args.Value.TryGetProperty("chunk_id", out var jId)) return null;
+                if (!MapChunker.TryParseChunkId(jId.GetString() ?? "", out int cx, out int cz)) return null;
+                var map = Find.CurrentMap;
+                if (map == null) return null;
+                var settings = RimWorldMCPMod.Instance?.Settings;
+                var chunk = MapChunker.GetChunkByIndex(cx, cz, map.Size.x, map.Size.z,
+                    settings?.ChunkWidth ?? 32, settings?.ChunkHeight ?? 32);
+                return (chunk.MinX, chunk.MinZ, chunk.MaxX, chunk.MaxZ);
+            }
+
             if (!args.Value.TryGetProperty("pos_x", out var jX) || !jX.TryGetInt32(out var posX)) return null;
             if (!args.Value.TryGetProperty("pos_y", out var jY) || !jY.TryGetInt32(out var posY)) return null;
             if (args.Value.TryGetProperty("end_x", out var jEX) && jEX.TryGetInt32(out var endX)

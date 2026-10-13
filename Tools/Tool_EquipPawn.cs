@@ -122,7 +122,7 @@ namespace RimWorldMCP.Tools
             {
                 if (pawn.equipment == null) return (false, $"{pawn.LabelShort}: 无装备管理器");
                 if (pawn.WorkTagIsDisabled(WorkTags.Violent)) return (false, $"{pawn.LabelShort}: 禁止暴力");
-                if (!EquipmentUtility.CanEquip(thing as ThingWithComps, pawn, out err, false)) return (false, $"{pawn.LabelShort}: {err}");
+                if (!EquipmentUtility.CanEquip(thing as ThingWithComps, pawn, out err, true)) return (false, $"{pawn.LabelShort}: {err}");
             }
             else
             {

@@ -84,10 +84,10 @@ namespace RimWorldMCP.Tools
             var combatColonists = colonists.Where(c =>
                 c.Drafted ||
                 (c.CurJobDef != null && (
-                    c.CurJobDef.defName == "AttackMelee" ||
-                    c.CurJobDef.defName == "AttackStatic" ||
-                    c.CurJobDef.defName == "WaitAndAttack" ||
-                    c.CurJobDef.defName == "WaitCombat"))
+                    c.CurJobDef == JobDefOf.AttackMelee ||
+                    c.CurJobDef == JobDefOf.AttackStatic ||
+                    c.CurJobDef == JobDefOf.UseVerbOnThingStatic ||
+                    c.CurJobDef == JobDefOf.Wait_Combat))
             ).ToList();
 
             if (combatColonists.Count > 0)
@@ -162,28 +162,56 @@ namespace RimWorldMCP.Tools
             }
         }
 
-        /// <summary>殖民者工作 -> 权重映射</summary>
-        /// <summary>职业 defName -> 权重映射</summary>
-        private static readonly Dictionary<string, int> JobWeightMap = new()
+        /// <summary>殖民者当前 Job → 镜头聚簇权重。按 JobDef 引用匹配，对 defName 漂移免疫</summary>
+        private static readonly Dictionary<JobDef, int> JobWeightMap = BuildJobWeightMap();
+
+        private static Dictionary<JobDef, int> BuildJobWeightMap()
         {
-            { "AttackMelee", 10 }, { "AttackStatic", 10 },
-            { "WaitAndAttack", 10 }, { "Manhunter", 10 },
-            { "FleeAndPanic", 10 }, { "TendPatient", 10 },
-            { "TendSelf", 10 }, { "VisitPatient", 10 },
-            { "Arrest", 10 }, { "Capture", 10 }, { "TakeToBed", 10 },
-            { "ExtinguishSelf", 10 }, { "FightFire", 10 },
-            { "Hunt", 10 },
-            { "WaitCombat", 8 },
-            { "BuildRoof", 5 }, { "RemoveRoof", 5 },
-            { "Construct", 5 }, { "Deconstruct", 5 },
-            { "Mine", 5 }, { "Smelt", 5 }, { "Craft", 5 },
-            { "Sow", 5 }, { "Harvest", 5 },
-            { "CutPlant", 2 }, { "HaulToCell", 2 },
-            { "HaulToContainer", 2 }, { "Clean", 2 },
-            { "Research", 2 }, { "Wait", 1 },
-            { "WaitDowned", 1 }, { "Sleep", 1 },
-            { "Goto", 1 }, { "StandAndBeStill", 1 },
-        };
+            var map = new Dictionary<JobDef, int>();
+            void Add(JobDef? def, int weight)
+            {
+                if (def != null) map[def] = weight;
+            }
+
+            // 战斗 / 紧急（原字符串表大半 defName 已失效：WaitCombat→Wait_Combat、TendSelf 并入
+            // TendPatient、Craft/Smelt→DoBill、Construct→FinishFrame、Sleep→LayDown、FightFire→BeatFire）
+            Add(JobDefOf.AttackMelee, 10);
+            Add(JobDefOf.AttackStatic, 10);
+            Add(JobDefOf.UseVerbOnThingStatic, 10);
+            Add(JobDefOf.Wait_Combat, 10);
+            Add(JobDefOf.Flee, 10);
+            Add(JobDefOf.FleeAndCower, 10);
+            Add(JobDefOf.TendPatient, 10);
+            Add(JobDefOf.VisitSickPawn, 10);
+            Add(JobDefOf.Arrest, 10);
+            Add(JobDefOf.Capture, 10);
+            Add(JobDefOf.Rescue, 10);
+            Add(JobDefOf.ExtinguishSelf, 10);
+            Add(JobDefOf.ExtinguishFiresNearby, 10);
+            Add(JobDefOf.BeatFire, 10);
+            Add(JobDefOf.Hunt, 10);
+            // 建造 / 生产
+            Add(JobDefOf.BuildRoof, 5);
+            Add(JobDefOf.RemoveRoof, 5);
+            Add(JobDefOf.FinishFrame, 5);
+            Add(JobDefOf.Deconstruct, 5);
+            Add(JobDefOf.Mine, 5);
+            Add(JobDefOf.DoBill, 5);
+            Add(JobDefOf.Research, 5);
+            Add(JobDefOf.Sow, 5);
+            Add(JobDefOf.Harvest, 5);
+            Add(JobDefOf.CutPlant, 5);
+            // 搬运 / 日常
+            Add(JobDefOf.HaulToCell, 2);
+            Add(JobDefOf.HaulToContainer, 2);
+            Add(JobDefOf.Clean, 2);
+            Add(JobDefOf.Wait_Wander, 1);
+            Add(JobDefOf.Wait, 1);
+            Add(JobDefOf.Wait_Downed, 1);
+            Add(JobDefOf.LayDown, 1);
+            Add(JobDefOf.Goto, 1);
+            return map;
+        }
 
         private static int GetColonistWeight(Pawn pawn)
         {
@@ -192,7 +220,7 @@ namespace RimWorldMCP.Tools
                 if (pawn.Drafted) return 10;
                 if (pawn.mindState.IsIdle) return 1;
                 var jd = pawn.CurJobDef;
-                if (jd != null && JobWeightMap.TryGetValue(jd.defName, out var w)) return w;
+                if (jd != null && JobWeightMap.TryGetValue(jd, out var w)) return w;
                 return 3;
             }
             catch (Exception ex) { McpLog.Warn($"[CameraHelper] 读取殖民者权重失败: {ex.Message}"); return 1; }

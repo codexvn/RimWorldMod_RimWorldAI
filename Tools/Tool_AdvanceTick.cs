@@ -20,7 +20,8 @@ namespace RimWorldMCP.Tools
             type = "object",
             properties = new
             {
-                ticks = new { type = "integer", description = "要运行的 tick 数（0~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" }
+                ticks = new { type = "integer", description = "要运行的 tick 数（0~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
+                speed = new { type = "number", description = "推进速度（可选，默认 3）。1/2/3/4 = 对应倍速；0.5 = 半速（1 倍速与暂停交替，适合观察战斗细节）" }
             },
             required = new[] { "ticks" }
         });
@@ -217,32 +218,9 @@ namespace RimWorldMCP.Tools
 
         // ============== 低速检测 ==============
 
-        private static double _lowSpeedSinceReal;
-        private static bool _lowSpeedWarningReady;
         private const double LowSpeedThresholdSec = 30.0;
 
         /// <summary>每帧检测：运行中但低于 3 倍速持续超阈值则标记通知</summary>
-        public static void LowSpeedTick()
-        {
-            var tm = Find.TickManager;
-            if (tm == null || tm.Paused || _lowSpeedWarningReady) return;
-
-            if (EnemyOnMap()) { _lowSpeedSinceReal = 0; return; }
-
-            bool isBelowSuperfast = tm.CurTimeSpeed < TimeSpeed.Superfast;
-            if (isBelowSuperfast)
-            {
-                var now = Time.realtimeSinceStartupAsDouble;
-                if (_lowSpeedSinceReal <= 0)
-                    _lowSpeedSinceReal = now;
-                else if (now - _lowSpeedSinceReal >= LowSpeedThresholdSec)
-                    _lowSpeedWarningReady = true;
-            }
-            else
-            {
-                _lowSpeedSinceReal = 0;
-            }
-        }
 
         private static bool EnemyOnMap()
         {
@@ -250,14 +228,6 @@ namespace RimWorldMCP.Tools
             return map != null && map.mapPawns.AllPawnsSpawned.Any(p => p.HostileTo(Faction.OfPlayer) && !p.Fogged() && !p.Dead);
         }
 
-        /// <summary>工具调用结束时取警告并重置（仅通知一次）</summary>
-        public static string? GetLowSpeedWarning()
-        {
-            if (!_lowSpeedWarningReady) return null;
-            _lowSpeedWarningReady = false;
-            _lowSpeedSinceReal = 0;
-            return "游戏长时间以低于 3 倍速运行（超 30 秒），建议用 toggle_pause(speed=\"superfast\") 恢复 3 倍速或 advance_tick 快速推进。";
-        }
 
         public async Task<ToolResult> ExecuteAsync(JsonElement? args)
         {
@@ -266,6 +236,15 @@ namespace RimWorldMCP.Tools
                 return ToolResult.Error("缺少必填参数: ticks");
             if (ticks <= 0) return ToolResult.Error("ticks 必须 > 0");
             if (ticks > 60000) return ToolResult.Error("ticks 过大，单次最多 60000 tick（24 游戏小时）");
+
+            // 推进速度：默认 3 倍；0.5 = 半速交替（观察用）
+            float speedVal = 3f;
+            if (args.Value.TryGetProperty("speed", out var jSpeed) && jSpeed.ValueKind == JsonValueKind.Number)
+                speedVal = (float)jSpeed.GetDouble();
+            bool halfSpeed = speedVal == 0.5f;
+            if (!halfSpeed && (speedVal < 1f || speedVal > 4f || speedVal != (int)speedVal))
+                return ToolResult.Error("speed 可选值: 0.5, 1, 2, 3, 4（默认 3）");
+            var advanceSpeed = halfSpeed ? TimeSpeed.Normal : (TimeSpeed)(int)speedVal;
 
             if (LongEventHandler.ForcePause)
                 return ToolResult.Error("游戏正在加载中，主线程暂时不可用，请稍后重试。");
@@ -297,7 +276,7 @@ namespace RimWorldMCP.Tools
                 // 如果游戏被暂停（Plan/Act 模式），走 Advance 受控通道
                 if (tm.Paused)
                 {
-                    GamePaceEnforcer.StartAdvance(target, savedSpeed);
+                    GamePaceEnforcer.StartAdvance(target, savedSpeed, advanceSpeed, halfSpeed);
                     tm.TogglePaused();
                 }
 
@@ -305,7 +284,7 @@ namespace RimWorldMCP.Tools
                 _combatLogs = new List<CombatSummary>();
                 _combatSub = BattleLogCollector.Subscribe(s => _combatLogs?.Add(s));
                 lock (_lock) { _pending[target] = (tcs, savedSpeed, idleIds); }
-                tm.CurTimeSpeed = TimeSpeed.Ultrafast;
+                tm.CurTimeSpeed = halfSpeed ? TimeSpeed.Normal : advanceSpeed;
                 return null!;
             });
 

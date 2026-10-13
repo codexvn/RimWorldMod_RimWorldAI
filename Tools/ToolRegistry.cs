@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -22,6 +23,7 @@ namespace RimWorldMCP.Tools
         private static readonly SemaphoreSlim _gate = new(1, 1);
 
         private readonly List<ResourceDefinition> _resources = new();
+        private readonly Dictionary<string, string> _guideFiles = new();
 
         /// <summary>自动扫描：支持 GetTargetRange 返回非 null 坐标的工具名称集合</summary>
         private static readonly HashSet<string> s_cameraToolNames = new();
@@ -67,6 +69,43 @@ namespace RimWorldMCP.Tools
             });
         }
 
+        /// <summary>
+        /// 扫描 mod 目录下的 Guides/（向导：领域知识 skills 与系统提示词），以 MCP resources 暴露。
+        /// 客户端通过 resources/list 发现、resources/read 读取，URI 形如 guide://skills/base-building。
+        /// </summary>
+        public void LoadGuideResources()
+        {
+            try
+            {
+                var dir = Path.Combine(
+                    Path.GetDirectoryName(typeof(ToolRegistry).Assembly.Location) ?? "", "Guides");
+                if (!Directory.Exists(dir))
+                {
+                    McpLog.Warn($"[Guides] 向导目录不存在: {dir}");
+                    return;
+                }
+
+                foreach (var file in Directory.GetFiles(dir, "*.md", SearchOption.AllDirectories))
+                {
+                    var rel = Path.GetRelativePath(dir, file).Replace('\\', '/');
+                    var uri = "guide://" + rel;
+                    _guideFiles[uri] = file;
+                    _resources.Add(new ResourceDefinition
+                    {
+                        Uri = uri,
+                        Name = Path.GetFileNameWithoutExtension(rel),
+                        Description = rel.StartsWith("skills/") ? "领域知识向导" : "系统提示词模板",
+                        MimeType = "text/markdown"
+                    });
+                }
+                McpLog.Info($"[Guides] 已加载 {_guideFiles.Count} 个向导资源");
+            }
+            catch (Exception ex)
+            {
+                McpLog.Warn($"[Guides] 加载向导失败: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
         public List<ToolDefinition> GetDefinitions()
         {
             return _tools.Values.Select(t =>
@@ -102,8 +141,8 @@ namespace RimWorldMCP.Tools
 
         public string? ReadResource(string uri)
         {
-            return _resources.Any(r => r.Uri == uri)
-                ? "资源内容（待游戏 API 接入后实现实时数据）"
+            return _guideFiles.TryGetValue(uri, out var path)
+                ? File.ReadAllText(path)
                 : null;
         }
 

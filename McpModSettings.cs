@@ -19,6 +19,9 @@ namespace RimWorldMCP
         public bool AutoTrackColonists = true;
         public bool AutoObserveOverlay = true;
 
+        // AI 管理模式：默认冻结游戏，仅 advance_tick 推进
+        public bool AgentFreezeGame = true;
+
         // 地图分块与压缩
         public int ChunkWidth = 32;
         public int ChunkHeight = 32;
@@ -40,6 +43,7 @@ namespace RimWorldMCP
             Scribe_Values.Look(ref AutoMoveCamera, "autoMoveCamera", true);
             Scribe_Values.Look(ref AutoTrackColonists, "autoTrackColonists", true);
             Scribe_Values.Look(ref AutoObserveOverlay, "autoObserveOverlay", true);
+            Scribe_Values.Look(ref AgentFreezeGame, "agentFreezeGame", true);
             var gridCompression = (int)GridCompression;
             Scribe_Values.Look(ref ChunkWidth, "chunkWidth", 32);
             Scribe_Values.Look(ref ChunkHeight, "chunkHeight", 32);

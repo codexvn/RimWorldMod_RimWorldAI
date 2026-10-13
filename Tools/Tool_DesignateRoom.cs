@@ -31,7 +31,6 @@ namespace RimWorldMCP.Tools
                 floor_defName = new { type = "string", description = "地板 DefName，可选" },
                 ignore_unreachable = new { type = "boolean", description = "跳过可达性检测（默认 false）" },
                 ignore_overwrite = new { type = "boolean", description = "跳过内部人造墙体冲突检测（默认 false）。默认会检查房间内部是否有其他人造墙体（坐标交叉错误），检测到则拒绝建造。设为 true 可强制覆盖。天然岩壁始终忽略。" },
-                check_plan = new { type = "boolean", description = "检查墙体位置是否在规划区域内（默认 true），传 false 跳过检测" },
                 skip_precheck = new { type = "boolean", description = "跳过放置可行性预检（默认 false）。默认会逐格检查 CanDesignateCell，任何位置不可放置则全部拒绝。设为 true 跳过预检，允许部分成功。" }
             },
             required = new[] { "pos_x", "pos_y", "end_x", "end_y" }
@@ -68,9 +67,6 @@ namespace RimWorldMCP.Tools
             bool ignore_overwrite = false;
             if (args.Value.TryGetProperty("ignore_overwrite", out var jIgnoreOver) && jIgnoreOver.ValueKind == JsonValueKind.True)
                 ignore_overwrite = true;
-            bool checkPlan = true;
-            if (args.Value.TryGetProperty("check_plan", out var jCP) && jCP.ValueKind == JsonValueKind.False)
-                checkPlan = false;
             bool skipPrecheck = false;
             if (args.Value.TryGetProperty("skip_precheck", out var jSP) && jSP.ValueKind == JsonValueKind.True)
                 skipPrecheck = true;
@@ -204,16 +200,6 @@ namespace RimWorldMCP.Tools
                                 conflictWalls.Add($"({x},{z}) {edifice.def.label}");
                             }
                         }
-                        // 规划区域检测
-                    if (checkPlan)
-                    {
-                        var noPlanCells = wallPositions
-                            .Where(wp => map.planManager.PlanAt(new IntVec3(wp.x, 0, wp.y)) == null)
-                            .Take(5).Select(wp => $"({wp.x},{wp.y})").ToList();
-                        if (noPlanCells.Count > 0)
-                            return ToolResult.Error($"以下墙体位置不在规划区域内：{string.Join(", ", noPlanCells)}。请先用 plan_add 添加规划标记，或传 check_plan=false 跳过此检测。");
-                    }
-
                     if (conflictWalls.Count > 0)
                         {
                             var sb2 = new StringBuilder();
@@ -427,8 +413,9 @@ namespace RimWorldMCP.Tools
                         }
                     }
 
-                    // 构建返回文本
-                    int materialSaved = skippedSharedWalls * 20; // 每段墙约 20 钢铁/石块
+                    // 构建返回文本（按墙体 def 的实际材料成本估算，不用猜测值）
+                    int stuffCostPerWall = wallDef?.CostStuffCount ?? 0;
+                    int materialSaved = skippedSharedWalls * stuffCostPerWall;
                     var sb = new StringBuilder();
                     sb.AppendLine($"房间建造蓝图规划完成:");
                     sb.AppendLine($"- 范围: ({minX}, {minZ}) ~ ({maxX}, {maxZ})，共 {roomWidth}x{roomHeight} 格");

@@ -44,6 +44,7 @@ namespace RimWorldMCP.Tools
             {
                 var map = Find.CurrentMap;
                 if (map == null) return ToolResult.Error("当前没有可用地图。");
+                var designator = new Designator_Tame();
                 int count = 0;
                 var names = new List<string>();
                 for (int x = minX; x <= maxX; x++)
@@ -54,11 +55,9 @@ namespace RimWorldMCP.Tools
                         foreach (var t in cell.GetThingList(map))
                         {
                             if (t is not Pawn pawn) continue;
-                            if (!TameUtility.CanTame(pawn)) continue;
-                            if (pawn.health.hediffSet.HasHediff(HediffDefOf.Scaria)) continue;
-                            if (map.designationManager.DesignationOn(pawn, DesignationDefOf.Tame) != null) continue;
-                            map.designationManager.RemoveAllDesignationsOn(pawn, false);
-                            map.designationManager.AddDesignation(new Designation(pawn, DesignationDefOf.Tame));
+                            // 官方设计器串联全部守卫（CanTame 含 Scaria 检查、防重复、前置清理）
+                            if (!designator.CanDesignateThing(pawn).Accepted) continue;
+                            designator.DesignateThing(pawn);
                             count++;
                             names.Add(pawn.LabelShort);
                         }

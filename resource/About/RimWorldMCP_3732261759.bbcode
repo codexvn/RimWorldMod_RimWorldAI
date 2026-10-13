@@ -23,7 +23,7 @@ RimWorld MCP 是一个内嵌于游戏的 MCP（Model Context Protocol）服务�
 [*][b]Token 预算系统[/b] — 按存档限制消耗，超限自动暂停或 Webhook 告警，带底栏实时显示
 [*][b]Skill 领域知识[/b] — 6 个 Markdown 技能文件：基地布局、装备制造、战斗部署、医疗策略、殖民地管理、研究管理
 [*][b]视角自动移动[/b] — AI 调用涉及坐标的工具时自动平移游戏画面到目标位置
-[*][b]OSS 截图上传[/b] — 截图自动上传阿里云 OSS，返回公开/预签名 URL
+[*][b]截图本地保存[/b] — take_screenshot 将画面保存到本机临时目录并返回绝对路径，AI 可直接读取
 [*][b]可达性检测[/b] — 建造/种植/采矿等操作自动检查殖民者能否到达目标位置
 [*][b]简体中文界面[/b] — 所有工具名称和 Mod 设置界面完整中文翻译
 [/list]
@@ -106,7 +106,7 @@ RimWorld MCP 是一个内嵌于游戏的 MCP（Model Context Protocol）服务�
 [h3]截图 (1)[/h3]
 [table]
 [tr][td][b]工具[/b][/td][td][b]说明[/b][/td][/tr]
-[tr][td]take_screenshot[/td][td]截取地图指定范围，自动 OSS 上传[/td][/tr]
+[tr][td]take_screenshot[/td][td]截取地图指定范围，保存到本机临时目录并返回路径[/td][/tr]
 [/table]
 
 [h3]研究 (5)[/h3]

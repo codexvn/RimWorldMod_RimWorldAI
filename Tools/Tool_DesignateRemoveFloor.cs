@@ -70,25 +70,15 @@ namespace RimWorldMCP.Tools
                             return ToolResult.Error("殖民者无法到达拆除区域，请确保有路径连通或传 ignore_unreachable=true。");
                     }
 
-                    int designated = 0, skippedNotRemovable = 0, skippedBlocked = 0, skippedFogged = 0;
+                    var designator = new Designator_RemoveFloor();
+                    int designated = 0, skipped = 0, skippedFogged = 0;
 
                     foreach (IntVec3 cell in area)
                     {
                         if (cell.Fogged(map)) { skippedFogged++; continue; }
-
-                        // 检查是否有不可拆除的建筑阻挡（如墙体会阻止地板拆除）
-                        if (WorkGiver_ConstructRemoveFloor.AnyBuildingBlockingFloorRemoval(cell, map))
-                        { skippedBlocked++; continue; }
-
-                        // 检查地形是否可拆
-                        if (!map.terrainGrid.CanRemoveTopLayerAt(cell))
-                        { skippedNotRemovable++; continue; }
-
-                        // 避免重复标记
-                        if (map.designationManager.DesignationAt(cell, DesignationDefOf.RemoveFloor) != null)
-                        { skippedBlocked++; continue; }
-
-                        map.designationManager.AddDesignation(new Designation(cell, DesignationDefOf.RemoveFloor));
+                        // 官方设计器串联全部守卫（墙体全遮挡、地基承受力、防重复等）
+                        if (!designator.CanDesignateCell(cell).Accepted) { skipped++; continue; }
+                        designator.DesignateSingleCell(cell);
                         designated++;
                     }
 
@@ -96,11 +86,10 @@ namespace RimWorldMCP.Tools
                     sb.Append(isRange
                         ? $"已标记拆除范围 ({minX},{minZ})~({maxX},{maxZ}) 的地板：{designated} 格"
                         : $"已标记拆除坐标 ({posX}, {posY}) 的地板：{designated} 格");
-                    sb.Append($"。（跳过 {skippedNotRemovable + skippedBlocked + skippedFogged} 格");
+                    sb.Append($"。（跳过 {skipped + skippedFogged} 格");
 
                     var details = new System.Collections.Generic.List<string>();
-                    if (skippedNotRemovable > 0) details.Add($"不可拆卸地形 {skippedNotRemovable} 格");
-                    if (skippedBlocked > 0) details.Add($"建筑阻挡/已标记 {skippedBlocked} 格");
+                    if (skipped > 0) details.Add($"不可拆除/已标记/被阻挡 {skipped} 格");
                     if (skippedFogged > 0) details.Add($"迷雾 {skippedFogged} 格");
                     if (details.Count > 0) sb.Append("：" + string.Join("，", details));
                     sb.Append("）");

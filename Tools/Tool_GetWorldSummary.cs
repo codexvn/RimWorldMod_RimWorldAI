@@ -161,11 +161,7 @@ namespace RimWorldMCP.Tools
                     var curProj = Find.ResearchManager.GetProject();
                     if (curProj != null)
                     {
-                        float progress = Find.ResearchManager.GetProgress(curProj);
-                        float cost = curProj.CostFactor(Faction.OfPlayer.def.techLevel) > 0
-                            ? curProj.baseCost / curProj.CostFactor(Faction.OfPlayer.def.techLevel)
-                            : curProj.baseCost;
-                        float pct = cost > 0 ? progress / curProj.baseCost * 100f : 0;
+                        float pct = curProj.ProgressPercent * 100f;
                         sb.AppendLine($"### 研究: {curProj.LabelCap} ({pct:F0}%)");
                         sb.AppendLine();
                     }

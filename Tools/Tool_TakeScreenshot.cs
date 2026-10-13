@@ -17,7 +17,7 @@ namespace RimWorldMCP.Tools
             Path.Combine(Path.GetTempPath(), "RimWorldMCP");
 
         public string Name => "take_screenshot";
-        public string Description => "截取地图指定区域的画面，保存为本机 PNG 文件并返回绝对路径（帧末生成，供 Agent 直接读取）。坐标范围为闭区间（两端坐标均包含）。";
+        public string Description => "截取地图指定区域的画面为 PNG，保存到本机临时目录 %TEMP%\\RimWorldMCP\\（实际路径以返回值为准，Windows 下通常为 C:\\Users\\<用户>\\AppData\\Local\\Temp\\RimWorldMCP），并返回该文件的绝对路径供直接读取。文件在调用后数秒内后台生成，48 小时自动清理。坐标范围为闭区间（两端坐标均包含）。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -130,7 +130,12 @@ namespace RimWorldMCP.Tools
                 Directory.CreateDirectory(ScreenshotDir);
                 if (File.Exists(gameShotPath))
                 {
-                    File.Move(gameShotPath, targetPath, overwrite: true);
+                    // 引擎异步写 PNG：文件已创建但句柄未释放的窗口内 Move 会抛 IOException，短退避重试
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try { File.Move(gameShotPath, targetPath, overwrite: true); break; }
+                        catch (IOException) when (attempt < 8) { Thread.Sleep(300); }
+                    }
                 }
                 else
                 {

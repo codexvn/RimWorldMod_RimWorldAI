@@ -33,64 +33,68 @@ namespace RimWorldMCP.Tools
             { "neutral", new[] { "NeutralEvent", "RelicHuntInstallationFound", "EntityDiscovered" } },
         };
 
-        public Task<ToolResult> ExecuteAsync(JsonElement? args)
+        public async Task<ToolResult> ExecuteAsync(JsonElement? args)
         {
-            var letters = Find.LetterStack.LettersListForReading;
-            if (letters.Count == 0)
-                return Task.FromResult(ToolResult.Success("当前没有信封通知可关闭。"));
-
-            JsonElement idEl = default, typeEl = default;
-            var hasId = args?.TryGetProperty("letter_id", out idEl) == true;
-            var hasType = args?.TryGetProperty("type", out typeEl) == true;
-
-            if (!hasId && !hasType)
-                return Task.FromResult(ToolResult.Error("请指定 letter_id 或 type 参数。推荐先调 get_notifications 查看有哪些通知。"));
-
-            int closed = 0;
-            var toRemove = new List<Letter>();
-
-            if (hasId)
+            // LetterStack 的列表由主线程每 tick 迭代与增删，读取与关闭都必须在主线程执行
+            return await McpCommandQueue.DispatchAsync(() =>
             {
-                var id = idEl.GetInt32();
-                foreach (var let in letters)
-                    if (let.ID == id) { toRemove.Add(let); break; }
-                if (toRemove.Count == 0)
-                    return Task.FromResult(ToolResult.Error($"未找到 ID={id} 的信封通知。请用 get_notifications 获取最新列表。"));
-            }
-            else if (hasType)
-            {
-                var type = typeEl.GetString()?.Trim().ToLowerInvariant() ?? "";
-                if (type == "all")
-                {
-                    toRemove.AddRange(letters.Where(let => let.CanDismissWithRightClick));
-                }
-                else if (TypeMap.TryGetValue(type, out var defNames))
-                {
-                    var defNameSet = new HashSet<string>(defNames);
-                    toRemove.AddRange(letters.Where(let => defNameSet.Contains(let.def.defName) && let.CanDismissWithRightClick));
-                }
-                else
-                {
-                    return Task.FromResult(ToolResult.Error($"未知类型: {type}。支持: positive, negative, threat, death, neutral, all"));
-                }
-            }
+                var letters = Find.LetterStack.LettersListForReading;
+                if (letters.Count == 0)
+                    return ToolResult.Success("当前没有信封通知可关闭。");
 
-            foreach (var let in toRemove)
-            {
-                try
-                {
-                    Find.LetterStack.RemoveLetter(let);
-                    closed++;
-                }
-                catch (Exception ex)
-                {
-                    McpLog.Warn($"[dismiss_notification] 关闭信件 ID={let.ID} 失败: {ex.Message}");
-                }
-            }
+                JsonElement idEl = default, typeEl = default;
+                var hasId = args?.TryGetProperty("letter_id", out idEl) == true;
+                var hasType = args?.TryGetProperty("type", out typeEl) == true;
 
-            return Task.FromResult(ToolResult.Success(closed > 0
-                ? $"已关闭 {closed} 个信封通知。"
-                : "没有符合条件的信封通知可关闭。"));
+                if (!hasId && !hasType)
+                    return ToolResult.Error("请指定 letter_id 或 type 参数。推荐先调 get_notifications 查看有哪些通知。");
+
+                int closed = 0;
+                var toRemove = new List<Letter>();
+
+                if (hasId)
+                {
+                    var id = idEl.GetInt32();
+                    foreach (var let in letters)
+                        if (let.ID == id) { toRemove.Add(let); break; }
+                    if (toRemove.Count == 0)
+                        return ToolResult.Error($"未找到 ID={id} 的信封通知。请用 get_notifications 获取最新列表。");
+                }
+                else if (hasType)
+                {
+                    var type = typeEl.GetString()?.Trim().ToLowerInvariant() ?? "";
+                    if (type == "all")
+                    {
+                        toRemove.AddRange(letters.Where(let => let.CanDismissWithRightClick));
+                    }
+                    else if (TypeMap.TryGetValue(type, out var defNames))
+                    {
+                        var defNameSet = new HashSet<string>(defNames);
+                        toRemove.AddRange(letters.Where(let => defNameSet.Contains(let.def.defName) && let.CanDismissWithRightClick));
+                    }
+                    else
+                    {
+                        return ToolResult.Error($"未知类型: {type}。支持: positive, negative, threat, death, neutral, all");
+                    }
+                }
+
+                foreach (var let in toRemove)
+                {
+                    try
+                    {
+                        Find.LetterStack.RemoveLetter(let);
+                        closed++;
+                    }
+                    catch (Exception ex)
+                    {
+                        McpLog.Warn($"[dismiss_notification] 关闭信件 ID={let.ID} 失败: {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+
+                return ToolResult.Success(closed > 0
+                    ? $"已关闭 {closed} 个信封通知。"
+                    : "没有符合条件的信封通知可关闭。");
+            });
         }
     }
 }
