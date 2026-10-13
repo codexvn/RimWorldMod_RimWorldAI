@@ -21,8 +21,7 @@ namespace RimWorldMCP.Tools
             properties = new
             {
                 ticks = new { type = "integer", description = "要运行的 tick 数（0~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
-                speed = new { type = "number", description = "推进速度（可选，默认 4=Ultrafast）。1/2/3/4 = 对应倍速；0.5 = 半速（1 倍速与暂停交替，适合观察战斗细节）" },
-                stop_on = new { type = "string", description = "事件停止阈值（可选，默认 info）。info=任何事件停止；warning=警告级及以上；critical=仅袭击/死亡等重大事件", @enum = new[] { "info", "warning", "critical" } }
+                speed = new { type = "number", description = "推进速度（可选，默认 4=Ultrafast）。1/2/3/4 = 对应倍速；0.5 = 半速（1 倍速与暂停交替，适合观察战斗细节）" }
             },
             required = new[] { "ticks" }
         });
@@ -35,8 +34,6 @@ namespace RimWorldMCP.Tools
         private static List<CombatSummary>? _combatLogs;
         private static IDisposable? _combatSub;
 
-        /// <summary>本次推进的事件停止阈值（ExecuteAsync 设置，ProcessPending 每帧读取）</summary>
-        private static volatile Harmony.EventLevel _stopThreshold = Harmony.EventLevel.Info;
 
         /// <summary>是否有等待中的 tick advance（AutoPauseGuard 据此跳过自动暂停）</summary>
         public static bool IsActive
@@ -83,7 +80,7 @@ namespace RimWorldMCP.Tools
             bool highDanger = NotificationBus.HighDangerPending;
             if (highDanger) NotificationBus.HighDangerPending = false;
             // 推进期间出现警告级及以上事件即停止（事件明细随返回带出，由 AI 评估处理）
-            bool eventStop = highDanger || NotificationBus.PeekMaxLevel() >= _stopThreshold;
+            bool eventStop = highDanger || NotificationBus.PeekMaxLevel() >= EventLevel.Info;
 
             // 殖民者受到攻击（Hook_Combat PostApplyDamage 置 HighDangerPending，已被 highDanger 覆盖）
             // 或殖民者进入逃跑/恐慌状态 → 停止推进
@@ -270,18 +267,6 @@ namespace RimWorldMCP.Tools
                 return ToolResult.Error("缺少必填参数: ticks");
             if (ticks <= 0) return ToolResult.Error("ticks 必须 > 0");
             if (ticks > 60000) return ToolResult.Error("ticks 过大，单次最多 60000 tick（24 游戏小时）");
-
-            // 推进期间事件停止阈值：默认仅 Critical（袭击/死亡/重大威胁），可选 Warning 收紧
-            string stopOn = "info";
-            if (args.Value.TryGetProperty("stop_on", out var jStop) && jStop.ValueKind == JsonValueKind.String)
-            {
-                stopOn = jStop.GetString()?.ToLowerInvariant() ?? "critical";
-                if (stopOn != "info" && stopOn != "warning" && stopOn != "critical")
-                    return ToolResult.Error("stop_on 可选值: info（默认，任何事件停止）, warning（警告级及以上）, critical（仅重大事件）");
-            }
-            _stopThreshold = stopOn == "critical" ? Harmony.EventLevel.Critical
-                : stopOn == "warning" ? Harmony.EventLevel.Warning
-                : Harmony.EventLevel.Info;
 
             // 推进速度：默认 Ultrafast（配合解除速度上限的 mod）；0.5 = 半速交替（观察用）
             float speedVal = 4f;
