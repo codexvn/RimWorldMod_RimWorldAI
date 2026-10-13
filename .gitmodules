@@ -1,7 +1,7 @@
 [submodule "external/RimWorldDecompiled"]
 	path = external/RimWorldDecompiled
 	url = https://github.com/codexvn/RimWorldDecompiled.git
-	branch = main
+	branch = 1.7
 [submodule "external/agent-client-protocol"]
 	path = external/agent-client-protocol
 	url = https://github.com/agentclientprotocol/agent-client-protocol.git
