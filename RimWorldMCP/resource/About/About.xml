@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<ModMetaData>
-  <name>RimWorld MCP</name>
-  <author>codexvn</author>
-  <packageId>codexvn.rimworld.mcp</packageId>
-  <description>MCP Server — 将 RimWorld 暴露为 100+ AI 工具。个人学习与技术探索项目，不保证稳定性和用户体验。</description>
-  <supportedVersions><li>1.6</li></supportedVersions>
-  <modDependencies><li><packageId>brrainz.harmony</packageId><displayName>Harmony</displayName></li></modDependencies>
-</ModMetaData>
