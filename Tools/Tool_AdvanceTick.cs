@@ -127,7 +127,7 @@ namespace RimWorldMCP.Tools
                 {
                     GamePaceEnforcer.CompleteAdvance();
                     foreach (var (_, tcs, _, _, _) in completed)
-                        tcs.TrySetResult(ToolResult.Success(BuildGameStatus() + "\n\nadvance_tick 推进完成。" + BuildBattleReport() + BuildEventReport(completed[0].startTick)));
+                        tcs.TrySetResult(ToolResult.Success("\n\nadvance_tick 推进完成。" + BuildEventReport(completed[0].startTick) + BuildBattleReport() + "\n\n" + BuildGameStatus()));
                 }
                 return;
             }
@@ -181,7 +181,7 @@ namespace RimWorldMCP.Tools
                     if (tm != null) tm.CurTimeSpeed = savedSpeed.Value;
                 }
                 foreach (var (_, tcs, _, _, _) in completed)
-                    tcs.TrySetResult(ToolResult.Success($"advance_tick 已中断: {interruptReason}。\n\n{BuildGameStatus()}" + BuildBattleReport() + BuildEventReport(completed[0].startTick)));
+                    tcs.TrySetResult(ToolResult.Success($"advance_tick 已中断: {interruptReason}。" + BuildEventReport(completed[0].startTick) + BuildBattleReport() + "\n\n" + BuildGameStatus()));
             }
             else
             {
@@ -193,7 +193,7 @@ namespace RimWorldMCP.Tools
                     if (tm != null) tm.CurTimeSpeed = savedSpeed.Value;
                 }
                 foreach (var (_, tcs, _, _, _) in completed)
-                    tcs.TrySetResult(ToolResult.Success(BuildGameStatus() + "\n\nadvance_tick 推进完成。" + BuildBattleReport() + BuildEventReport(completed[0].startTick)));
+                    tcs.TrySetResult(ToolResult.Success("\n\nadvance_tick 推进完成。" + BuildEventReport(completed[0].startTick) + BuildBattleReport() + "\n\n" + BuildGameStatus()));
             }
         }
 
