@@ -81,8 +81,23 @@ namespace RimWorldMCP.Tools
             // 推进期间出现警告级及以上事件即停止（事件明细随返回带出，由 AI 评估处理）
             bool eventStop = highDanger || NotificationBus.PeekMaxLevel() >= EventLevel.Warning;
 
+            // 殖民者受到攻击（Hook_Combat PostApplyDamage 置 HighDangerPending，已被 highDanger 覆盖）
+            // 或殖民者进入逃跑/恐慌状态 → 停止推进
+            bool colonistsFleeing = false;
+            if (!eventStop && !tickManager.Paused)
+            {
+                var map = Find.CurrentMap;
+                if (map != null && map.IsPlayerHome)
+                {
+                    colonistsFleeing = map.mapPawns.FreeColonistsSpawned.Any(p =>
+                        p.CurJobDef == JobDefOf.Flee ||
+                        p.CurJobDef == JobDefOf.FleeAndCower ||
+                        p.CurJobDef == JobDefOf.FleeAndCowerShort);
+                }
+            }
+
             bool colonistsIdle = false;
-            if (!highDanger && !tickManager.Paused)
+            if (!highDanger && !eventStop && !colonistsFleeing && !tickManager.Paused)
             {
                 var map = Find.CurrentMap;
                 if (map != null && map.IsPlayerHome)
@@ -128,10 +143,12 @@ namespace RimWorldMCP.Tools
                     if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
                     _pending.Clear();
                 }
-                else if (eventStop || colonistsIdle)
+                else if (eventStop || colonistsFleeing || colonistsIdle)
                 {
                     interrupted = true;
-                    interruptReason = eventStop ? "事件触发（警告级及以上）" : "殖民者出现空闲";
+                    interruptReason = eventStop ? "事件触发（警告级及以上）"
+                        : colonistsFleeing ? "殖民者逃跑/恐慌"
+                        : "殖民者出现空闲";
                     completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();
                     if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
                     _pending.Clear();
