@@ -14,7 +14,7 @@ namespace RimWorldMCP.Tools
     public class Tool_AdvanceTick : ITool, INoMapRequired
     {
         public string Name => "advance_tick";
-        public string Description => "以最快速度推进游戏指定 tick 数后恢复原速度。2500 tick = 1 游戏小时，最快约 0.6 秒。和平时期用 12 小时大步推进。Plan/Act 阶段为受控 Advance 推进（完成后自动恢复强制暂停）。";
+        public string Description => "受控推进游戏时间（冻结模式下的唯一时间前进方式）。ticks 为推进量（2500=1 游戏小时，上限 60000）；speed 为推进速度（0.5/1/2/3/4，默认 3）。推进期间出现警告级及以上事件会提前停止，返回携带状态摘要、期间事件清单与战斗报告——收到中断应立即评估处理；殖民者全部空闲或手动暂停也会停止。完成后自动恢复冻结。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -27,7 +27,7 @@ namespace RimWorldMCP.Tools
         });
 
         // pending: targetTick → (TCS, savedSpeed, initialIdleIds)
-        private static readonly Dictionary<int, (TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> initialIdleIds)> _pending = new();
+        private static readonly Dictionary<int, (TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> initialIdleIds, int startTick)> _pending = new();
         private static readonly object _lock = new();
 
         /// <summary>当前 advance 的订阅句柄 + 战斗日志缓冲</summary>
@@ -43,10 +43,10 @@ namespace RimWorldMCP.Tools
         /// <summary>取消所有等待中的 advance_tick（中断按钮 / 玩家手动暂停触发）</summary>
         public static void CancelAll()
         {
-            List<(TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds)> cancelled;
+            List<(TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds, int startTick)> cancelled;
             lock (_lock)
             {
-                cancelled = new List<(TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds)>(_pending.Values);
+                cancelled = new List<(TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds, int startTick)>(_pending.Values);
                 _pending.Clear();
             }
             // Advance 模式下：恢复暂停
@@ -60,7 +60,7 @@ namespace RimWorldMCP.Tools
                 var restoreSpeed = cancelled.Count > 0 ? cancelled[0].savedSpeed : TimeSpeed.Superfast;
                 if (tm != null) tm.CurTimeSpeed = restoreSpeed;
             }
-            foreach (var (tcs, _, _) in cancelled)
+            foreach (var (tcs, _, _, _) in cancelled)
                 tcs.TrySetResult(ToolResult.Success("advance_tick 已被中断，已恢复原速度。"));
         }
 
@@ -71,13 +71,15 @@ namespace RimWorldMCP.Tools
             if (tickManager == null) return;
             int current = tickManager.TicksGame;
 
-            List<(int target, TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds)>? completed = null;
+            List<(int target, TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds, int startTick)>? completed = null;
             bool interrupted = false;
             string interruptReason = "";
             TimeSpeed? savedSpeed = null;
 
             bool highDanger = NotificationBus.HighDangerPending;
             if (highDanger) NotificationBus.HighDangerPending = false;
+            // 推进期间出现警告级及以上事件即停止（事件明细随返回带出，由 AI 评估处理）
+            bool eventStop = highDanger || NotificationBus.PeekMaxLevel() >= EventLevel.Warning;
 
             bool colonistsIdle = false;
             if (!highDanger && !tickManager.Paused)
@@ -100,7 +102,7 @@ namespace RimWorldMCP.Tools
                 {
                     if (_pending.Count > 0)
                     {
-                        completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds)).ToList();
+                        completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();
                         if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
                         _pending.Clear();
                     }
@@ -108,8 +110,8 @@ namespace RimWorldMCP.Tools
                 if (completed != null)
                 {
                     GamePaceEnforcer.CompleteAdvance();
-                    foreach (var (_, tcs, _, _) in completed)
-                        tcs.TrySetResult(ToolResult.Success(BuildGameStatus() + "\n\nadvance_tick 推进完成。" + BuildBattleReport()));
+                    foreach (var (_, tcs, _, _, _) in completed)
+                        tcs.TrySetResult(ToolResult.Success(BuildGameStatus() + "\n\nadvance_tick 推进完成。" + BuildBattleReport() + BuildEventReport(completed[0].startTick)));
                 }
                 return;
             }
@@ -122,24 +124,24 @@ namespace RimWorldMCP.Tools
                 {
                     interrupted = true;
                     interruptReason = "玩家手动暂停";
-                    completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds)).ToList();
+                    completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();
                     if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
                     _pending.Clear();
                 }
-                else if (highDanger || colonistsIdle)
+                else if (eventStop || colonistsIdle)
                 {
                     interrupted = true;
-                    interruptReason = highDanger ? "高危事件触发" : "殖民者出现空闲";
-                    completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds)).ToList();
+                    interruptReason = eventStop ? "事件触发（警告级及以上）" : "殖民者出现空闲";
+                    completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();
                     if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
                     _pending.Clear();
                 }
                 else
                 {
-                    var reached = new List<(int target, TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds)>();
+                    var reached = new List<(int target, TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds, int startTick)>();
                     foreach (var kv in _pending)
                         if (current >= kv.Key)
-                            reached.Add((kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds));
+                            reached.Add((kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick));
                     foreach (var r in reached) _pending.Remove(r.target);
                     if (reached.Count > 0)
                     {
@@ -160,8 +162,8 @@ namespace RimWorldMCP.Tools
                     var tm = Find.TickManager;
                     if (tm != null) tm.CurTimeSpeed = savedSpeed.Value;
                 }
-                foreach (var (_, tcs, _, _) in completed)
-                    tcs.TrySetResult(ToolResult.Success($"advance_tick 已中断: {interruptReason}。\n\n{BuildGameStatus()}" + BuildBattleReport()));
+                foreach (var (_, tcs, _, _, _) in completed)
+                    tcs.TrySetResult(ToolResult.Success($"advance_tick 已中断: {interruptReason}。\n\n{BuildGameStatus()}" + BuildBattleReport() + BuildEventReport(completed[0].startTick)));
             }
             else
             {
@@ -172,9 +174,20 @@ namespace RimWorldMCP.Tools
                     var tm = Find.TickManager;
                     if (tm != null) tm.CurTimeSpeed = savedSpeed.Value;
                 }
-                foreach (var (_, tcs, _, _) in completed)
-                    tcs.TrySetResult(ToolResult.Success(BuildGameStatus() + "\n\nadvance_tick 推进完成。" + BuildBattleReport()));
+                foreach (var (_, tcs, _, _, _) in completed)
+                    tcs.TrySetResult(ToolResult.Success(BuildGameStatus() + "\n\nadvance_tick 推进完成。" + BuildBattleReport() + BuildEventReport(completed[0].startTick)));
             }
+        }
+
+        /// <summary>格式化推进区间内发生的游戏事件（Letter/Message/Alert），随 advance_tick 返回</summary>
+        private static string BuildEventReport(int sinceTick)
+        {
+            try
+            {
+                var text = Harmony.NotificationBus.DrainFormattedSince(sinceTick);
+                return string.IsNullOrEmpty(text) ? "" : "\n\n## 期间事件\n" + text;
+            }
+            catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 事件清单收集失败: {ex.GetType().Name}: {ex.Message}"); return ""; }
         }
 
         private static string BuildBattleReport()
@@ -261,6 +274,7 @@ namespace RimWorldMCP.Tools
                 }
 
                 int target = tm.TicksGame + ticks;
+                int startTick = tm.TicksGame;
                 var savedSpeed = tm.CurTimeSpeed;
 
                 var idleIds = new HashSet<int>();
@@ -283,7 +297,7 @@ namespace RimWorldMCP.Tools
                 // 订阅战斗日志
                 _combatLogs = new List<CombatSummary>();
                 _combatSub = BattleLogCollector.Subscribe(s => _combatLogs?.Add(s));
-                lock (_lock) { _pending[target] = (tcs, savedSpeed, idleIds); }
+                lock (_lock) { _pending[target] = (tcs, savedSpeed, idleIds, startTick); }
                 tm.CurTimeSpeed = halfSpeed ? TimeSpeed.Normal : advanceSpeed;
                 return null!;
             });

@@ -220,6 +220,56 @@ namespace RimWorldMCP.Harmony
 
         // ========== 供 Tick / Tool 调用 ==========
 
+        /// <summary>窥视待处理事件的最高等级（不消费）。advance_tick 推进期间的停止判定用。</summary>
+        public static EventLevel PeekMaxLevel()
+        {
+            var max = EventLevel.Silent;
+            foreach (var n in Pending)
+            {
+                var l = GetEventLevel(n.Type, n.DangerLabel, n.Priority);
+                if (l > max) max = l;
+            }
+            return max;
+        }
+
+        /// <summary>取走全部事件并格式化 sinceTick 之后的部分（advance_tick 返回附带）；更早滞留的一并丢弃。</summary>
+        public static string DrainFormattedSince(int sinceTick, int maxLines = 12)
+        {
+            var sb = new System.Text.StringBuilder();
+            int shown = 0, dropped = 0;
+            while (Pending.TryDequeue(out var n))
+            {
+                if (n.Tick < sinceTick) continue;
+                if (shown >= maxLines) { dropped++; continue; }
+                shown++;
+                AppendNotification(sb, n);
+            }
+            if (dropped > 0) sb.AppendLine($"…（另有 {dropped} 条事件未列出）");
+            return sb.ToString().TrimEnd();
+        }
+
+        private static void AppendNotification(System.Text.StringBuilder sb, Notification n)
+        {
+            switch (n.Type)
+            {
+                case NotificationType.Letter:
+                    sb.AppendLine($"[{n.DangerLabel}] {n.Label}");
+                    if (!string.IsNullOrEmpty(n.Text)) sb.AppendLine(n.Text);
+                    break;
+                case NotificationType.Message:
+                    sb.AppendLine($"[{n.DangerLabel}] {n.Text}");
+                    break;
+                case NotificationType.AlertStart:
+                    sb.Append($"! [{n.PriorityLabel}] {n.Label}");
+                    if (n.Culprits != null && n.Culprits.Count > 0) sb.Append($": {string.Join(", ", n.Culprits.Take(5))}");
+                    sb.AppendLine();
+                    break;
+                case NotificationType.AlertEnd:
+                    sb.AppendLine($"   [{n.Label} 已解除]");
+                    break;
+            }
+        }
+
         /// <summary>取走所有待推送通知。</summary>
         public static List<Notification> Drain()
         {
@@ -238,37 +288,6 @@ namespace RimWorldMCP.Harmony
         }
 
         /// <summary>取走待推送通知并格式化。</summary>
-        public static string DrainFormatted()
-        {
-            var notifications = Drain();
-            if (notifications.Count == 0) return string.Empty;
-
-            var sb = new System.Text.StringBuilder();
-            foreach (var n in notifications)
-            {
-                switch (n.Type)
-                {
-                    case NotificationType.Letter:
-                        sb.AppendLine($"[{n.DangerLabel}] {n.Label}");
-                        if (!string.IsNullOrEmpty(n.Text))
-                            sb.AppendLine(n.Text);
-                        break;
-                    case NotificationType.Message:
-                        sb.AppendLine($"[{n.DangerLabel}] {n.Text}");
-                        break;
-                    case NotificationType.AlertStart:
-                        sb.Append($"! [{n.PriorityLabel}] {n.Label}");
-                        if (n.Culprits != null && n.Culprits.Count > 0)
-                            sb.Append($": {string.Join(", ", n.Culprits.Take(5))}");
-                        sb.AppendLine();
-                        break;
-                    case NotificationType.AlertEnd:
-                        sb.AppendLine($"   [{n.Label} 已解除]");
-                        break;
-                }
-            }
-            return sb.ToString().TrimEnd();
-        }
 
         private static string MapCategory(NotificationType type, string dangerLabel)
         {

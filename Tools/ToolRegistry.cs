@@ -210,17 +210,6 @@ namespace RimWorldMCP.Tools
 
                     var result = await tool.ExecuteAsync(args);
 
-                    // 工具结束时补推剩余通知
-                    try
-                    {
-                        await McpCommandQueue.DispatchAsync(() =>
-                        {
-                            NotificationBus.DrainFormatted();
-                            return true;
-                        });
-                    }
-                    catch (Exception ex) { McpLog.Warn($"[ToolRegistry] 自动追踪事件调度失败: {FormatExceptionChain(ex)}"); }
-
                     return new ToolCallResult
                     {
                         Content = new List<ContentItem>
