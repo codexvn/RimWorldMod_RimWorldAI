@@ -14,14 +14,14 @@ namespace RimWorldMCP.Tools
     public class Tool_AdvanceTick : ITool, INoMapRequired
     {
         public string Name => "advance_tick";
-        public string Description => "受控推进游戏时间（冻结模式下的唯一时间前进方式）。ticks 为推进量（2500=1 游戏小时，上限 60000）；speed 为推进速度（0.5/1/2/3/4，默认 3）。推进期间出现警告级及以上事件会提前停止，返回携带状态摘要、期间事件清单与战斗报告——收到中断应立即评估处理；殖民者全部空闲或手动暂停也会停止。完成后自动恢复冻结。";
+        public string Description => "受控推进游戏时间（冻结模式下的唯一时间前进方式）。ticks 为推进量（2500=1 游戏小时，上限 60000）；speed 为推进速度（0.5/1/2/3/4，默认 4=Ultrafast）。推进期间出现警告级及以上事件会提前停止，返回携带状态摘要、期间事件清单与战斗报告——收到中断应立即评估处理；殖民者全部空闲或手动暂停也会停止。完成后自动恢复冻结。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
             properties = new
             {
                 ticks = new { type = "integer", description = "要运行的 tick 数（0~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
-                speed = new { type = "number", description = "推进速度（可选，默认 3）。1/2/3/4 = 对应倍速；0.5 = 半速（1 倍速与暂停交替，适合观察战斗细节）" }
+                speed = new { type = "number", description = "推进速度（可选，默认 4=Ultrafast）。1/2/3/4 = 对应倍速；0.5 = 半速（1 倍速与暂停交替，适合观察战斗细节）" }
             },
             required = new[] { "ticks" }
         });
@@ -267,13 +267,13 @@ namespace RimWorldMCP.Tools
             if (ticks <= 0) return ToolResult.Error("ticks 必须 > 0");
             if (ticks > 60000) return ToolResult.Error("ticks 过大，单次最多 60000 tick（24 游戏小时）");
 
-            // 推进速度：默认 3 倍；0.5 = 半速交替（观察用）
-            float speedVal = 3f;
+            // 推进速度：默认 Ultrafast（配合解除速度上限的 mod）；0.5 = 半速交替（观察用）
+            float speedVal = 4f;
             if (args.Value.TryGetProperty("speed", out var jSpeed) && jSpeed.ValueKind == JsonValueKind.Number)
                 speedVal = (float)jSpeed.GetDouble();
             bool halfSpeed = speedVal == 0.5f;
             if (!halfSpeed && (speedVal < 1f || speedVal > 4f || speedVal != (int)speedVal))
-                return ToolResult.Error("speed 可选值: 0.5, 1, 2, 3, 4（默认 3）");
+                return ToolResult.Error("speed 可选值: 0.5, 1, 2, 3, 4（默认 4 = Ultrafast）");
             var advanceSpeed = halfSpeed ? TimeSpeed.Normal : (TimeSpeed)(int)speedVal;
 
             if (LongEventHandler.ForcePause)
