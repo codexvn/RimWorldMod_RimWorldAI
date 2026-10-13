@@ -147,7 +147,7 @@ namespace RimWorldMCP.Tools
                 else if (eventStop || colonistsFleeing || colonistsIdle)
                 {
                     interrupted = true;
-                    interruptReason = eventStop ? "事件触发（警告级及以上）"
+                    interruptReason = eventStop ? $"事件触发 — {Harmony.NotificationBus.PeekBriefSummary()}"
                         : colonistsFleeing ? "殖民者逃跑/恐慌"
                         : "殖民者出现空闲";
                     completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();

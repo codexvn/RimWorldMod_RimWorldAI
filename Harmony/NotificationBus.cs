@@ -232,6 +232,26 @@ namespace RimWorldMCP.Harmony
             return max;
         }
 
+        /// <summary>窥视前几条事件的一行摘要（不消费），用于中断原因行让 AI 不截断也能看到发生了什么</summary>
+        public static string PeekBriefSummary(int max = 3)
+        {
+            var parts = new List<string>();
+            foreach (var n in Pending)
+            {
+                if (parts.Count >= max) break;
+                var label = n.Type switch
+                {
+                    NotificationType.Letter => $"[{n.DangerLabel}] {n.Label}",
+                    NotificationType.Message => $"[{n.DangerLabel}] {n.Text ?? n.Label}",
+                    NotificationType.AlertStart => $"⚠ {n.Label}",
+                    NotificationType.AlertEnd => $"✓ {n.Label}已解除",
+                    _ => n.Label
+                };
+                parts.Add(label);
+            }
+            return parts.Count > 0 ? string.Join("; ", parts) : "";
+        }
+
         /// <summary>取走全部事件并格式化 sinceTick 之后的部分（advance_tick 返回附带）；更早滞留的一并丢弃。</summary>
         public static string DrainFormattedSince(int sinceTick, int maxLines = 12)
         {
