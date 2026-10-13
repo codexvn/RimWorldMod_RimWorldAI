@@ -14,7 +14,7 @@ namespace RimWorldMCP.Tools
     public class Tool_AdvanceTick : ITool, INoMapRequired
     {
         public string Name => "advance_tick";
-        public string Description => "受控推进游戏时间（冻结模式下的唯一时间前进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进速度（0.5/1/2/3/4，默认 4=Ultrafast）。stop_on 为事件停止阈值（critical=默认，仅袭击/死亡等重大事件停止；warning=警告级也停止，适合密切监控但会更频繁中断）。推进中殖民者受击/逃跑/集体空闲也会停止。返回携带状态摘要、期间事件清单与战斗报告。完成后自动恢复冻结。";
+        public string Description => "受控推进游戏时间（冻结模式下的唯一时间前进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进速度（0.5/1/2/3/4，默认 4=Ultrafast）。stop_on 为事件停止阈值（info=默认，任何事件即停止；warning/critical 可放宽以减少中断）。推进中殖民者受击/逃跑/集体空闲也会停止。返回携带状态摘要、期间事件清单与战斗报告。完成后自动恢复冻结。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -22,7 +22,7 @@ namespace RimWorldMCP.Tools
             {
                 ticks = new { type = "integer", description = "要运行的 tick 数（0~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
                 speed = new { type = "number", description = "推进速度（可选，默认 4=Ultrafast）。1/2/3/4 = 对应倍速；0.5 = 半速（1 倍速与暂停交替，适合观察战斗细节）" },
-                stop_on = new { type = "string", description = "事件停止阈值（可选，默认 critical）。critical=仅袭击/死亡等重大事件停止；warning=警告级也停止（更频繁中断）", @enum = new[] { "critical", "warning" } }
+                stop_on = new { type = "string", description = "事件停止阈值（可选，默认 info）。info=任何事件停止；warning=警告级及以上；critical=仅袭击/死亡等重大事件", @enum = new[] { "info", "warning", "critical" } }
             },
             required = new[] { "ticks" }
         });
@@ -36,7 +36,7 @@ namespace RimWorldMCP.Tools
         private static IDisposable? _combatSub;
 
         /// <summary>本次推进的事件停止阈值（ExecuteAsync 设置，ProcessPending 每帧读取）</summary>
-        private static volatile Harmony.EventLevel _stopThreshold = Harmony.EventLevel.Critical;
+        private static volatile Harmony.EventLevel _stopThreshold = Harmony.EventLevel.Info;
 
         /// <summary>是否有等待中的 tick advance（AutoPauseGuard 据此跳过自动暂停）</summary>
         public static bool IsActive
@@ -272,14 +272,16 @@ namespace RimWorldMCP.Tools
             if (ticks > 60000) return ToolResult.Error("ticks 过大，单次最多 60000 tick（24 游戏小时）");
 
             // 推进期间事件停止阈值：默认仅 Critical（袭击/死亡/重大威胁），可选 Warning 收紧
-            string stopOn = "critical";
+            string stopOn = "info";
             if (args.Value.TryGetProperty("stop_on", out var jStop) && jStop.ValueKind == JsonValueKind.String)
             {
                 stopOn = jStop.GetString()?.ToLowerInvariant() ?? "critical";
-                if (stopOn != "critical" && stopOn != "warning")
-                    return ToolResult.Error("stop_on 可选值: critical（默认，仅重大事件停止）, warning（警告级也停止）");
+                if (stopOn != "info" && stopOn != "warning" && stopOn != "critical")
+                    return ToolResult.Error("stop_on 可选值: info（默认，任何事件停止）, warning（警告级及以上）, critical（仅重大事件）");
             }
-            _stopThreshold = stopOn == "warning" ? Harmony.EventLevel.Warning : Harmony.EventLevel.Critical;
+            _stopThreshold = stopOn == "critical" ? Harmony.EventLevel.Critical
+                : stopOn == "warning" ? Harmony.EventLevel.Warning
+                : Harmony.EventLevel.Info;
 
             // 推进速度：默认 Ultrafast（配合解除速度上限的 mod）；0.5 = 半速交替（观察用）
             float speedVal = 4f;
