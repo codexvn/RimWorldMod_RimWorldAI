@@ -9,7 +9,7 @@ namespace RimWorldMCP.Tools
 {
     /// <summary>
     /// 在地图上临时显示彩色半透明覆盖层，模拟 AI 正在观察某个区域。
-    /// 标记会在指定 ticks 后自动消失，不会污染 plan_list。
+    /// 标记会在指定 ticks 后自动消失，不会留下永久标记。
     /// </summary>
     public class Tool_ObserveArea : ITool
     {

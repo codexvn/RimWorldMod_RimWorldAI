@@ -11,7 +11,7 @@ namespace RimWorldMCP.Tools
 {
     /// <summary>
     /// 列出地图上未完成的建造目标：蓝图(Blueprint)与框架(Frame)。
-    /// 解决 AI 无法回忆“自己刚指定了什么、建到哪了”的问题；与 plan_list（仅色块规划）互补。
+    /// 解决 AI 无法回忆“自己刚指定了什么、建到哪了”的问题；查看已建成结构用 get_structure_layout / list_devices。
     /// </summary>
     public class Tool_ListConstruction : ITool
     {
@@ -19,7 +19,7 @@ namespace RimWorldMCP.Tools
         public string Description =>
             "列出地图上未完成的建造：蓝图(待搬运/待开工)与框架(建造中)。" +
             "返回 defName、材料、坐标、朝向、进度。用于核对「计划/已指定/在建」状态。" +
-            "注意：plan_list 只显示色块规划区，不包含具体建筑蓝图；查具体建造进度请用本工具。" +
+            "查具体建造进度与蓝图状态请用本工具。" +
             "已建成建筑用 get_structure_layout / list_devices。";
 
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
@@ -133,7 +133,7 @@ namespace RimWorldMCP.Tools
                             ? $"范围 ({area.Value.minX},{area.Value.minZ})~({area.Value.maxX},{area.Value.maxZ})"
                             : "全图";
                         return ToolResult.Success($"## 建造进度\n{scope}内无未完成的蓝图/框架（status={status}）。\n" +
-                            "提示：plan_list 只显示色块规划区；已建成建筑请用 get_structure_layout / list_devices。");
+                            "提示：已建成建筑请用 get_structure_layout / list_devices。");
                     }
 
                     int total = rows.Count;
@@ -170,7 +170,7 @@ namespace RimWorldMCP.Tools
                     }
 
                     sb.AppendLine();
-                    sb.AppendLine("说明：蓝图=已指定未完成框架；框架=已开工建造中。plan_list 色块≠本表。");
+                    sb.AppendLine("说明：蓝图=已指定未完成框架；框架=已开工建造中。蓝图=已指定未开工；框架=已开工建造中。");
                     return ToolResult.Success(sb.ToString());
                 }
                 catch (Exception ex)
