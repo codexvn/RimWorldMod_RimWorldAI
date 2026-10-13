@@ -152,9 +152,10 @@ namespace RimWorldMCP.Tools
                     }
 
                     var sb = new StringBuilder();
+                    // 显式标注实际范围与尺寸：end 缺省时的单行/单格区域一眼可见，避免误以为建成整片
                     sb.Append(isRange
-                        ? $"已创建种植区 ({minX},{minZ})~({maxX},{maxZ})：{added} 格"
-                        : $"已创建种植区 ({posX}, {posY})：{added} 格");
+                        ? $"已创建种植区 ({minX},{minZ})~({maxX},{maxZ}) [{maxX - minX + 1}x{maxZ - minZ + 1}]：{added} 格"
+                        : $"已创建种植区 ({posX}, {posY}) [1x1]：{added} 格");
                     if (skipped > 0) sb.Append($"（跳过 {skipped} 格）");
                     sb.Append($" | 植物: {plantDef.label}");
                     sb.Append($" | 区域 ID: {zone.ID}");

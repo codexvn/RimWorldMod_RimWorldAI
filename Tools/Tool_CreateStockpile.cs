@@ -149,8 +149,8 @@ namespace RimWorldMCP.Tools
 
                     var sb = new StringBuilder();
                     sb.Append(isRange
-                        ? $"已创建存储区 ({minX},{minZ})~({maxX},{maxZ})：{added} 格"
-                        : $"已创建存储区 ({posX}, {posY})：{added} 格");
+                        ? $"已创建存储区 ({minX},{minZ})~({maxX},{maxZ}) [{maxX - minX + 1}x{maxZ - minZ + 1}]：{added} 格"
+                        : $"已创建存储区 ({posX}, {posY}) [1x1]：{added} 格");
                     if (skipped > 0) sb.Append($"（跳过 {skipped} 格）");
                     sb.Append($" | 预设={presetStr}，优先级={priorityStr}");
 
