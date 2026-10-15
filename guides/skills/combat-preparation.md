@@ -8,7 +8,7 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 
 ## 袭击前准备
 - 确认所有殖民者已征召（Draft）
-- **设 1 倍速**：调用 toggle_pause(speed="normal")，便于精确指挥
+- **战斗推进用 `advance_tick(speed=1)` 小步推进**：每步 600~1200 ticks，推进后立即重新观察，便于精确指挥
 - **近战人员**：用 get_recommended_apparel 找到最高护甲装备 → equip_pawn 强制穿戴（板甲/动力甲优先）
 - **远程人员**：检查武器装备，确保弹药充足
 - 将非战斗人员撤到安全区域
@@ -16,7 +16,7 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 
 ## 战斗响应流程（完整）
 
-1. 收到袭击 → `get_game_speed` 确认减速状态 → 1 倍速手动暂停
+1. 收到袭击 → 游戏默认冻结（AI 管理模式），直接观察部署，用 advance_tick(speed=1) 小步推进
 2. `find_enemies(show_movement=true)` — 敌情+移动方向+ETA
 3. `get_colonists` + `get_defense_status` — 评估己方战力
 4. 装备分配：`equip_pawn(equipments=[...])` + `force_dress(equipments=[...])`
@@ -32,17 +32,17 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 ### 远程站位
 - 使用 `shooting_position_grid` 对目标周围区域扫评分
 - 从 Top 5 结果中选择：掩体好 + 距离在射程 60-80% 处
-- `hold_combat_position(role="ranged")`：到位后进入原版 `Wait_Combat`，开启 FireAtWill，自动射击当前位置可命中的敌人
-- 不把 `force_attack(attack_mode="ranged")` 当默认防守命令；远程攻击（AttackStatic）不考虑走位，容易因无视线罚站
+- `hold_combat_position(positions=[{colonist_id, pos_x, pos_y, role:"ranged"}])`：到位后进入原版 `Wait_Combat`，开启 FireAtWill，自动射击当前位置可命中的敌人
+- 不把 `force_attack(attacks=[{colonist_id, target_id, attack_mode:"ranged"}])` 当默认防守命令；远程攻击（AttackStatic）不考虑走位，容易因无视线罚站
 
 ### 近战堵门
-- `hold_combat_position(role="melee")` 站在狭窄通道/门口守位
+- `hold_combat_position(positions=[{colonist_id, pos_x, pos_y, role:"melee"}])` 站在狭窄通道/门口守位
 - 敌人贴脸后原版 `Wait_Combat` 会自动近战反击，保护后排远程输出
-- `force_attack(attack_mode="melee")` 只用于主动冲锋、追击落单敌人或阻止敌人攻击关键目标
+- `force_attack(attacks=[{colonist_id, target_id, attack_mode:"melee"}])` 只用于主动冲锋、追击落单敌人或阻止敌人攻击关键目标
 
 ### 风筝近战敌人
 - 远程用 `shooting_position_grid` 选距敌人最近的掩护位
-- 打完一轮 → 再次 `shooting_position_grid` 重新扫 → `hold_combat_position(role="ranged")` 后撤守位
+- 打完一轮 → 再次 `shooting_position_grid` 重新扫 → `hold_combat_position(positions=[{..., role:"ranged"}])` 后撤守位
 - 利用移动速度差保持距离
 
 ## 战斗位置选择
@@ -73,9 +73,9 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 - 近战武器 — 堵门肉盾
 
 ## 战斗速度
-- **战斗期间始终 1 倍速**：toggle_pause(speed="normal")
+- **战斗期间始终用 `advance_tick(speed=1)` 小步推进**（每步 600~1200 ticks），推进后立即 `find_enemies` + `get_colonists` 复查
 - 1 倍速有充足时间观察战场变化、调整站位、救治倒下的殖民者
-- 战斗完全结束后调用 toggle_pause(speed="superfast") 恢复 3 倍速
+- 战斗完全结束后恢复 `advance_tick(ticks=30000)` 大步推进（speed 默认 4 倍速）
 
 ## 进阶战术
 
@@ -107,7 +107,7 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 - 诱饵家具被点燃反而加速袭击者死亡
 
 ### 诱敌深入 (Luring In)
-- 全 colonist 躲进视线外 → 敌人走到基地附近 → 蜂拥而出
+- 全体殖民者躲进视线外 → 敌人走到基地附近 → 蜂拥而出
 - 抵消敌人射程优势，配合堵门战术——敌人自己走到窄口再被堵
 - 对狙击手党有效：让他们自己走进短射程再打
 
@@ -120,7 +120,7 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 
 ### 非 Release 动物
 - Zone 限制到门口外 1 格 → 充当堵门肉盾，**不需要 Attack 训练**
-- 袭击者会花时间攻击区域内的动物 → 拖时间给 colonist 输出
+- 袭击者会花时间攻击区域内的动物 → 拖时间给殖民者输出
 
 ### 激怒野生
 - 射击野生易怒动物（鸸鹋/敲击兽等） → 让它们冲向敌人
@@ -206,7 +206,7 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 - **快速火烧**：封闭房间+木家具+燃料→扔燃烧瓶→温度迅速飙升至 2000°C 极限→虫巢+虫子全熟。缺点：不能收肉和虫胶。
 - **150-200°C 慢烤**：只对地面扔燃烧瓶（不直接烧物品/虫子）→维持温度 150-200°C → 虫子中暑昏迷死亡，**不会激怒**（没有烧伤伤害）。虫子严重中暑（>60%）后再进入。
 - **燃料清单**：沾血衣物、干尸、木地板都是好燃料。大衣/风雪大衣有高血量→烧得久。
-- **虫族特性**：只会打近战，慢于 colonist。虫子被打出血但未死 → 会因血流干而触发整个虫巢暴怒。
+- **虫族特性**：只会打近战，慢于殖民者。虫子被打出血但未死 → 会因血流干而触发整个虫巢暴怒。
 - **诱饵房**：远离主基地开采区+放入便宜木家具+IED 燃烧陷阱→虫害发生后自动触发。木墙+大房间 → 柱子烧断后屋顶坍塌→压死虫子。
 - **深冻防虫**：基地温度 <-17°C → 虫子不会出现。全员穿风雪大衣，但要承受睡眠寒冷 debuff 和工作速度惩罚。
 - **深钻虫害**：深钻可能挖出虫巢→虫子钻出后有短暂延迟才冲锋→列好阵。

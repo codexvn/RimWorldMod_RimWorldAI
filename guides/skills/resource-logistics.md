@@ -11,7 +11,8 @@ tags: ["物品/资源/材料", "物品/资源/食物", "物品/建筑/区域", "
 | 工具 | 用途 |
 |------|------|
 | `designate_mine` | 标记采矿（岩石/矿物），支持矩形范围 |
-| `designate_plants_cut` | 标记砍树（收获木材），可过滤树种 |
+| `find_mineable` | 扫描全图可挖掘矿脉：汇总类型数量，传 defName 分页查坐标 |
+| `designate_plants_cut` | 标记砍树（收获木材），不支持按树种过滤 |
 | `designate_harvest` | 标记收割成熟作物（仅 Standard 作物） |
 | `designate_deconstruct` | 标记拆除建筑/墙体，支持矩形范围 |
 | `designate_clear_plants` | 清除杂草/灌木（非树木） |
@@ -21,7 +22,7 @@ tags: ["物品/资源/材料", "物品/资源/食物", "物品/建筑/区域", "
 | `manage_stockpile_filter` | 调整储藏区允许/禁止的物品类型 |
 | `delete_zone` | 删除储藏区/种植区 |
 | `expand_zone` | 扩展已有区域范围 |
-| `haul_item` | 搬运指定物品到存储区或指定位置 |
+| `haul_item` | 搬运指定物品到储藏区或指定位置 |
 | `drop_carried` | 让殖民者放下手中搬运的物品 |
 | `allow_all_items` | 允许地图上所有被禁止的物品 |
 | `get_deteriorating_items` | 查看正在腐坏/掉耐久的物品清单 |
@@ -30,17 +31,18 @@ tags: ["物品/资源/材料", "物品/资源/食物", "物品/建筑/区域", "
 
 ### 采矿
 ```
-1. get_tile_grid / get_tile_detail → 确认矿脉位置
-2. designate_mine(pos_x, pos_y, end_x, end_y) → 标记开采区域
-3. get_construction_status → 跟踪进度（可选）
+1. find_mineable → 全图矿脉类型汇总；传 defName 后按坐标分页查看具体位置
+2. get_tile_grid / get_tile_detail → 确认矿脉周边地形
+3. designate_mine(pos_x, pos_y, end_x, end_y) → 标记开采区域
+4. get_construction_status → 跟踪进度（可选）
 ```
 
 ### 伐木
 ```
 1. get_tile_detail → 查看树木种类和成熟度
-2. designate_plants_cut(pos_x, pos_y, end_x, end_y) → 标记砍伐
-   - 默认只砍成熟树木，include_immature=true 包含未成熟
-   - plant_defName 可指定树种（如 OakTree）
+2. designate_plants_cut(pos_x, pos_y, end_x, end_y) → 标记区域内树木与可收获植物，砍完自动清理树桩
+   - 可选参数：shape（官方六种形状）、ignore_unreachable（跳过可达性检查）
+   - 不支持按树种过滤；只砍特定树种时，先用 get_tile_detail 查清坐标，再分片圈定
 ```
 
 ### 收割
@@ -58,26 +60,37 @@ tags: ["物品/资源/材料", "物品/资源/食物", "物品/建筑/区域", "
 
 ## 存储策略
 
-### 储藏区预设选择
-| 预设 | 适用物品 | 说明 |
-|------|----------|------|
-| `food` | 食物、食材 | 靠近厨房/冷库 |
-| `raw_resources` | 钢铁、木材、石材等 | 靠近生产区 |
-| `manufactured` | 零部件、药品等成品 | 靠近生产区 |
-| `weapons` | 武器 | 靠近防御阵地 |
-| `apparel` | 衣物、护甲 | 靠近居住区 |
-| `chunks` | 石块、钢渣块 | 靠近石材切割台 |
-| `corpse` | 尸体 | 远离居住区 |
-| `dumping` | 垃圾（岩石块等） | 室外即可 |
+### 储藏区预设
+`create_stockpile` 只有三种预设；具体放行哪些物品交给 `manage_stockpile_filter` 做分类筛选：
+
+| 预设 | 室内要求 | 适用场景 |
+|------|----------|----------|
+| `default` | 必须室内（传 skip_room_check=true 可跳过检查） | 通用室内仓库：食物、原料、成品等 |
+| `dumping` | 室外即可 | 垃圾堆放：石块、钢渣等低价值露天物 |
+| `corpse` | 室外即可 | 尸体区，远离居住区与餐厅 |
+
+### 分类筛选
+建区后用 `manage_stockpile_filter(pos_x, pos_y, ops=[...])` 按分类放行或禁止（pos_x/pos_y 传存储区内任意格坐标；item 支持中文或 defName，自动匹配分类或物品）：
+
+| 用途 | 操作示例 | 选址建议 |
+|------|----------|----------|
+| 冷库食物区 | `ops=[{op:"allow", item:"Food"}]` | 靠近厨房，配合制冷机 |
+| 药品区 | `ops=[{op:"allow", item:"Medicine"}]` | 靠近医院 |
+| 武器区 | `ops=[{op:"allow", item:"Weapons"}]` | 靠近防御阵地 |
+| 衣物区 | `ops=[{op:"allow", item:"Apparel"}]` | 靠近居住区 |
+
+其余 ops：`disallow`（禁止分类/物品）、`priority`（改优先级）、`allow_rotten`/`allow_fresh`/`allow_perishable`（腐烂/新鲜/易腐开关）。
 
 ### 优先级策略
+优先级共五档，殖民者优先向高优先级存储区搬运：
 - `critical` — 紧急物资（医药、易腐食物快速入冷库）
 - `important` — 高价值物品（零部件、药品）
+- `preferred` — 常用物资（原料、弹药）
 - `normal` — 常规物资
 - `low` — 低价值或无时效要求
 
 ### 筛选管理
-- 使用 `manage_stockpile_filter` 精确控制存储区允许的物品
+- 预设只决定基础底色，精确控制一律用 `manage_stockpile_filter`
 - 用 `get_thing_def` 查物品的 defName 后再添加到筛选
 
 ## 种植规划

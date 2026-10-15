@@ -59,7 +59,7 @@ tags: ["概念/医疗/感染", "概念/医疗/手术", "物品/医药/药品"]
 
 当感染超过 80% 且免疫进度落后时，必须采取极端措施：
 
-1. **截肢（最可靠）**：用 `schedule_operation(colonist_id=<id>, operation="amputate_<body_part>")` 切除感染部位
+1. **截肢（最可靠）**：先用 `get_available_surgeries(colonist_id=<id>)` 查当前可安排的截肢配方，再用 `schedule_operation(colonist_id=<id>, recipe_defName=<配方defName>, body_part="右腿")` 切除感染部位
    - 截肢在 87% 前有较高成功率，超过 90% 很危险，超过 97% 几乎来不及
    - 截肢无心情惩罚，失去四肢仍可安装义肢
 2. **闪耀世界药物**：治疗效果远优于草药，可能反超免疫进度
@@ -76,9 +76,10 @@ tags: ["概念/医疗/感染", "概念/医疗/手术", "物品/医药/药品"]
 | 场景 | 工具 |
 |------|------|
 | 查看感染状态 | `get_colonist_health` |
-| 强制治疗 | `tend_now(colonist_id)` |
+| 查询可安排的手术 | `get_available_surgeries(colonist_id)` |
+| 强制治疗 | `tend_now(doctor_id=X, patient_id=Y)` |
 | 强制卧床 | `force_bed_rest(colonist_id)` |
-| 安排截肢 | `schedule_operation(colonist_id, "amputate_right_leg")` |
+| 安排截肢 | `schedule_operation(colonist_id, recipe_defName, body_part)` |
 | 查看病床 | `get_device_info(thing_id)` |
-| 建造医院床 | `designate_build(thing_def:"HospitalBed")` |
-| 铺设无菌地板 | `designate_build(thing_def:"SterileTile")` |
+| 建造医院床 | `designate_build(thingDef_name="HospitalBed")` |
+| 铺设无菌地板 | `designate_build(thingDef_name="SterileTile")` |

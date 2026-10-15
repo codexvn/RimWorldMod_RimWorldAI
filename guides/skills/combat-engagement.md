@@ -81,10 +81,10 @@ find_enemies(show_movement=true) + get_colonists
 
 | 命令 | 用途 |
 |------|------|
-| `hold_combat_position(role="ranged")` | 远程守位+自动开火，**防守首选** |
-| `hold_combat_position(role="melee")` | 近战堵口守位，站门外 1 格 |
-| `force_attack(attack_mode="ranged")` | 远程集火特定目标，校验射程/视线/距离 |
-| `force_attack(attack_mode="melee")` | 近战冲锋追杀，AI 自动路径→贴脸 |
+| `hold_combat_position(positions=[{colonist_id, pos_x, pos_y, role:"ranged"}])` | 远程守位+自动开火，**防守首选** |
+| `hold_combat_position(positions=[{colonist_id, pos_x, pos_y, role:"melee"}])` | 近战堵口守位，站门外 1 格 |
+| `force_attack(attacks=[{colonist_id, target_id, attack_mode:"ranged"}])` | 远程集火特定目标，校验射程/视线/距离 |
+| `force_attack(attacks=[{colonist_id, target_id, attack_mode:"melee"}])` | 近战冲锋追杀，AI 自动路径→贴脸 |
 
 `force_attack` 返回"太近"→换 `melee`；返回"无法击中目标"→无视线，用 `shooting_position_grid` 换位。
 
