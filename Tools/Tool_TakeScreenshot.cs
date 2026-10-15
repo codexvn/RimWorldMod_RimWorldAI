@@ -1,18 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Drawing.Text;
-using Bitmap = System.Drawing.Bitmap;
-using Graphics = System.Drawing.Graphics;
-using Pen = System.Drawing.Pen;
-using SolidBrush = System.Drawing.SolidBrush;
-using Font = System.Drawing.Font;
-using FontStyle = System.Drawing.FontStyle;
-using SdColor = System.Drawing.Color;
-using RectangleF = System.Drawing.RectangleF;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,11 +9,18 @@ using UnityEngine;
 using Verse;
 using RimWorld;
 using RimWorldMCP;
+using Bitmap = System.Drawing.Bitmap;
+using Graphics = System.Drawing.Graphics;
+using Pen = System.Drawing.Pen;
+using SolidBrush = System.Drawing.SolidBrush;
+using Font = System.Drawing.Font;
+using FontStyle = System.Drawing.FontStyle;
+using SdColor = System.Drawing.Color;
 
 namespace RimWorldMCP.Tools
 {
     /// <summary>
-    /// 截图工具：截取地图指定区域，可选叠加坐标网格与标注线段。
+    /// 截图工具：截取地图指定区域，默认叠加坐标网格。
     /// PNG 保存到 %TEMP%\RimWorldMCP\，返回绝对路径供 Agent 直接读取。
     /// </summary>
     public class Tool_TakeScreenshot : ITool
@@ -33,7 +29,7 @@ namespace RimWorldMCP.Tools
             Path.Combine(Path.GetTempPath(), "RimWorldMCP");
 
         public string Name => "take_screenshot";
-        public string Description => "截取地图指定区域的画面为 PNG，保存到本机临时目录并返回绝对路径。可选 grid=true 叠加坐标网格（每 5 格一条线+轴标），可选 lines 数组画标注线段（如标记建造计划/防御线）。文件在调用后数秒内后台生成，48 小时自动清理。坐标范围为闭区间。";
+        public string Description => "截取地图指定区域为 PNG，默认叠加坐标网格（每 5 格细线、每 10 格粗线+数字标注），保存到本机临时目录并返回绝对路径。传 grid=false 关闭网格。文件在调用后数秒内后台生成，48 小时自动清理。坐标范围为闭区间。";
 
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
@@ -45,25 +41,7 @@ namespace RimWorldMCP.Tools
                 pos_y = new { type = "integer", description = "截图范围最小 Y 坐标（可选）" },
                 end_y = new { type = "integer", description = "截图范围最大 Y 坐标（可选）" },
                 file_name = new { type = "string", description = "输出文件名，不含扩展名（可选）" },
-                grid = new { type = "boolean", description = "叠加坐标网格（默认 true）。每 5 格一条细线，每 10 格一条粗线+数字标注。传 false 关闭" },
-                lines = new
-                {
-                    type = "array",
-                    description = "标注线段数组（可选）。每条: {from_x, from_y, to_x, to_y, color?}",
-                    items = new
-                    {
-                        type = "object",
-                        properties = new
-                        {
-                            from_x = new { type = "integer" },
-                            from_y = new { type = "integer" },
-                            to_x = new { type = "integer" },
-                            to_y = new { type = "integer" },
-                            color = new { type = "string", description = "颜色名（可选）: red, green, blue, yellow, cyan, magenta, white, orange。默认 red" }
-                        },
-                        required = new[] { "from_x", "from_y", "to_x", "to_y" }
-                    }
-                }
+                grid = new { type = "boolean", description = "叠加坐标网格（默认 true）。传 false 关闭" }
             },
             required = new[] { "pos_x", "end_x" }
         });
@@ -87,22 +65,6 @@ namespace RimWorldMCP.Tools
             bool grid = true;
             if (args.Value.TryGetProperty("grid", out var jGrid) && jGrid.ValueKind == JsonValueKind.False)
                 grid = false;
-
-            var lines = new List<(int fx, int fz, int tx, int tz, string color)>();
-            if (args.Value.TryGetProperty("lines", out var jLines) && jLines.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var el in jLines.EnumerateArray())
-                {
-                    if (!el.TryGetProperty("from_x", out var fx) || !fx.TryGetInt32(out var fxi)) continue;
-                    if (!el.TryGetProperty("from_y", out var fy) || !fy.TryGetInt32(out var fzi)) continue;
-                    if (!el.TryGetProperty("to_x", out var tx) || !tx.TryGetInt32(out var txi)) continue;
-                    if (!el.TryGetProperty("to_y", out var ty) || !ty.TryGetInt32(out var tzi)) continue;
-                    var color = "red";
-                    if (el.TryGetProperty("color", out var jc) && jc.ValueKind == JsonValueKind.String)
-                        color = jc.GetString() ?? "red";
-                    lines.Add((fxi, fzi, txi, tzi, color));
-                }
-            }
 
             if (minX > maxX) return ToolResult.Error($"min_x ({minX}) 不能大于 max_x ({maxX})");
             if (minZ.HasValue && maxZ.HasValue && minZ.Value > maxZ.Value)
@@ -157,8 +119,9 @@ namespace RimWorldMCP.Tools
 
                     // 捕获截图参数供后处理使用
                     int capMinX = minX, capMaxX = maxX;
-                    int capMinZ = minZ ?? (int)centerZ - (int)(rootSize), capMaxZ = maxZ ?? (int)centerZ + (int)(rootSize);
-                    var linesCopy = lines.ToList();
+                    int capMinZ = minZ ?? (int)centerZ - (int)rootSize;
+                    int capMaxZ = maxZ ?? (int)centerZ + (int)rootSize;
+                    bool gridCopy = grid;
 
                     McpCommandQueue.ScheduleDeferred(() =>
                     {
@@ -166,21 +129,19 @@ namespace RimWorldMCP.Tools
                         driver.SetRootPosAndSize(new Vector3(oldView.CenterCell.x, 0f, oldView.CenterCell.z),
                             oldRootSize);
                     });
-                    _ = Task.Run(() => WaitForAndProcessScreenshot(gameShotPath, targetPath, grid, capMinX, capMaxX, capMinZ, capMaxZ, linesCopy));
+                    _ = Task.Run(() => WaitForAndProcessScreenshot(gameShotPath, targetPath, gridCopy, capMinX, capMaxX, capMinZ, capMaxZ));
 
                     return ToolResult.Success(
                         $"已截取地图区域 ({minX}~{maxX}, {minZ}~{maxZ})。\n" +
                         $"- 文件将在截图完成后生成: {targetPath}" +
-                        (grid ? "\n- 将叠加坐标网格" : "") +
-                        (lines.Count > 0 ? $"\n- 将画 {lines.Count} 条标注线" : ""));
+                        (grid ? "\n- 将叠加坐标网格" : ""));
                 }
                 catch (Exception ex) { return ToolResult.Error($"截图失败: {ex.Message}"); }
             });
         }
 
         private static void WaitForAndProcessScreenshot(string gameShotPath, string targetPath,
-            bool grid, int minX, int maxX, int minZ, int maxZ,
-            List<(int fx, int fz, int tx, int tz, string color)> lines)
+            bool grid, int minX, int maxX, int minZ, int maxZ)
         {
             try
             {
@@ -203,9 +164,8 @@ namespace RimWorldMCP.Tools
                     return;
                 }
 
-                // 后处理：叠加网格与标注线
-                if (grid || lines.Count > 0)
-                    AnnotateImage(targetPath, grid, minX, maxX, minZ, maxZ, lines);
+                if (grid)
+                    AnnotateImage(targetPath, minX, maxX, minZ, maxZ);
 
                 var cutoff = DateTime.UtcNow.AddHours(-48);
                 foreach (var file in Directory.GetFiles(ScreenshotDir, "mcp_*.png"))
@@ -221,21 +181,18 @@ namespace RimWorldMCP.Tools
         }
 
         /// <summary>
-        /// 在截图 PNG 上叠加坐标网格与标注线段。
-        /// 世界坐标→像素映射：截图区域 + 4 格 padding 均分屏幕宽高（近似值，足够 AI 理解空间布局）。
+        /// 在截图 PNG 上叠加坐标网格。
+        /// 世界坐标→像素映射：截图区域 + 4 格 padding 均分屏幕宽高（近似值）。
         /// </summary>
-        private static void AnnotateImage(string path, bool grid, int minX, int maxX, int minZ, int maxZ,
-            List<(int fx, int fz, int tx, int tz, string color)> lines)
+        private static void AnnotateImage(string path, int minX, int maxX, int minZ, int maxZ)
         {
             try
             {
                 using var bitmap = new Bitmap(path);
                 using var g = Graphics.FromImage(bitmap);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
                 int w = bitmap.Width, h = bitmap.Height;
-                // 可见区域（含 padding）
                 int padCells = 2;
                 int visMinX = minX - padCells, visMaxX = maxX + padCells;
                 int visMinZ = minZ - padCells, visMaxZ = maxZ + padCells;
@@ -246,69 +203,44 @@ namespace RimWorldMCP.Tools
                 float pxPerCellX = (float)w / cellsX;
                 float pxPerCellZ = (float)h / cellsZ;
 
-                // 世界→像素（z 轴翻转：屏幕 y 向下）
                 float CellToPxX(int x) => (x - visMinX) * pxPerCellX;
-                float CellToPxY(int z) => h - (z - visMinZ + 1) * pxPerCellZ; // 格子左上角
+                float CellToPxY(int z) => h - (z - visMinZ + 1) * pxPerCellZ;
 
-                if (grid)
+                // 竖线（X 轴）
+                for (int x = minX; x <= maxX; x++)
                 {
-                    // 竖线（X 轴）
-                    for (int x = minX; x <= maxX; x++)
+                    bool major = x % 10 == 0;
+                    using var pen = new Pen(major ? SdColor.FromArgb(200, 255, 255, 0) : SdColor.FromArgb(100, 255, 255, 255), major ? 2f : 1f);
+                    var px = CellToPxX(x);
+                    g.DrawLine(pen, px, 0, px, h);
+                    if (major && x > minX && x < maxX)
                     {
-                        bool major = x % 10 == 0;
-                        var pen = new Pen(major ? SdColor.FromArgb(200, 255, 255, 0) : SdColor.FromArgb(100, 255, 255, 255), major ? 2f : 1f);
-                        var px = CellToPxX(x);
-                        g.DrawLine(pen, px, 0, px, h);
-                        if (major && x > minX && x < maxX)
-                        {
-                            using var font = new Font("Consolas", 10, FontStyle.Bold);
-                            using var brush = new SolidBrush(SdColor.FromArgb(255, 255, 255, 0));
-                            g.DrawString(x.ToString(), font, brush, px + 2, 4);
-                        }
+                        using var font = new Font("Consolas", 10, FontStyle.Bold);
+                        using var brush = new SolidBrush(SdColor.FromArgb(255, 255, 255, 0));
+                        g.DrawString(x.ToString(), font, brush, px + 2, 4);
                     }
-                    // 横线（Z 轴）
-                    for (int z = minZ; z <= maxZ; z++)
-                    {
-                        bool major = z % 10 == 0;
-                        var pen = new Pen(major ? SdColor.FromArgb(200, 255, 255, 0) : SdColor.FromArgb(100, 255, 255, 255), major ? 2f : 1f);
-                        var py = CellToPxY(z);
-                        g.DrawLine(pen, 0, py, w, py);
-                        if (major && z > minZ && z < maxZ)
-                        {
-                            using var font = new Font("Consolas", 10, FontStyle.Bold);
-                            using var brush = new SolidBrush(SdColor.FromArgb(255, 255, 255, 0));
-                            g.DrawString(z.ToString(), font, brush, 4, py - 16);
-                        }
-                    }
-                    // 边界标注
-                    using var edgeFont = new Font("Consolas", 12, FontStyle.Bold);
-                    using var edgeBrush = new SolidBrush(SdColor.FromArgb(255, 0, 255, 255));
-                    g.DrawString($"X: {minX}~{maxX}  Z: {minZ}~{maxZ}", edgeFont, edgeBrush, 8, h - 24);
                 }
-
-                // 标注线段
-                foreach (var (fx, fz, tx, tz, colorName) in lines)
+                // 横线（Z 轴）
+                for (int z = minZ; z <= maxZ; z++)
                 {
-                    var color = colorName.ToLowerInvariant() switch
+                    bool major = z % 10 == 0;
+                    using var pen = new Pen(major ? SdColor.FromArgb(200, 255, 255, 0) : SdColor.FromArgb(100, 255, 255, 255), major ? 2f : 1f);
+                    var py = CellToPxY(z);
+                    g.DrawLine(pen, 0, py, w, py);
+                    if (major && z > minZ && z < maxZ)
                     {
-                        "red" => SdColor.Red, "green" => SdColor.Lime, "blue" => SdColor.DeepSkyBlue,
-                        "yellow" => SdColor.Yellow, "cyan" => SdColor.Cyan, "magenta" => SdColor.Magenta,
-                        "white" => SdColor.White, "orange" => SdColor.Orange,
-                        _ => SdColor.Red
-                    };
-                    using var pen = new Pen(color, 3f);
-                    pen.StartCap = LineCap.Round;
-                    pen.EndCap = LineCap.ArrowAnchor;
-
-                    float x1 = CellToPxX(fx) + pxPerCellX / 2; // 格子中心
-                    float y1 = CellToPxY(fz) + pxPerCellZ / 2;
-                    float x2 = CellToPxX(tx) + pxPerCellX / 2;
-                    float y2 = CellToPxY(tz) + pxPerCellZ / 2;
-                    g.DrawLine(pen, x1, y1, x2, y2);
+                        using var font = new Font("Consolas", 10, FontStyle.Bold);
+                        using var brush = new SolidBrush(SdColor.FromArgb(255, 255, 255, 0));
+                        g.DrawString(z.ToString(), font, brush, 4, py - 16);
+                    }
                 }
+                // 范围标签
+                using var edgeFont = new Font("Consolas", 12, FontStyle.Bold);
+                using var edgeBrush = new SolidBrush(SdColor.FromArgb(255, 0, 255, 255));
+                g.DrawString($"X: {minX}~{maxX}  Z: {minZ}~{maxZ}", edgeFont, edgeBrush, 8, h - 24);
 
                 bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
-                McpLog.Info($"[take_screenshot] 标注完成: grid={grid}, lines={lines.Count}");
+                McpLog.Info($"[take_screenshot] 坐标网格标注完成");
             }
             catch (Exception ex)
             {
