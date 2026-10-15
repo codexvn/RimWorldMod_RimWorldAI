@@ -45,7 +45,7 @@ namespace RimWorldMCP.Tools
                 pos_y = new { type = "integer", description = "截图范围最小 Y 坐标（可选）" },
                 end_y = new { type = "integer", description = "截图范围最大 Y 坐标（可选）" },
                 file_name = new { type = "string", description = "输出文件名，不含扩展名（可选）" },
-                grid = new { type = "boolean", description = "叠加坐标网格（默认 false）。每 5 格一条细线，每 10 格一条粗线+数字标注" },
+                grid = new { type = "boolean", description = "叠加坐标网格（默认 true）。每 5 格一条细线，每 10 格一条粗线+数字标注。传 false 关闭" },
                 lines = new
                 {
                     type = "array",
@@ -84,9 +84,9 @@ namespace RimWorldMCP.Tools
             if (args.Value.TryGetProperty("file_name", out var jFileName))
                 fileName = jFileName.GetString() ?? "";
 
-            bool grid = false;
-            if (args.Value.TryGetProperty("grid", out var jGrid) && jGrid.ValueKind == JsonValueKind.True)
-                grid = true;
+            bool grid = true;
+            if (args.Value.TryGetProperty("grid", out var jGrid) && jGrid.ValueKind == JsonValueKind.False)
+                grid = false;
 
             var lines = new List<(int fx, int fz, int tx, int tz, string color)>();
             if (args.Value.TryGetProperty("lines", out var jLines) && jLines.ValueKind == JsonValueKind.Array)
