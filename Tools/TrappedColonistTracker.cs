@@ -124,7 +124,7 @@ namespace RimWorldMCP.Tools
             var results = new List<TrappedColonistInfo>();
             int tick = Find.TickManager?.TicksGame ?? 0;
 
-            // 收集候选房间: 有床/工作台/存储区的 ProperRoom
+            // 收集候选房间: 有床/工作台/储藏区的 ProperRoom
             var candidateRooms = new HashSet<Room>();
             foreach (var bed in map.listerBuildings.AllBuildingsColonistOfClass<Building_Bed>())
             {
@@ -205,7 +205,7 @@ namespace RimWorldMCP.Tools
 
             if (bedCount > 0) parts.Add($"床×{bedCount}");
             if (benchCount > 0) parts.Add($"工作台×{benchCount}");
-            if (stockpileCount > 0) parts.Add($"存储区×{stockpileCount}");
+            if (stockpileCount > 0) parts.Add($"储藏区×{stockpileCount}");
             if (growingCount > 0) parts.Add($"种植区×{growingCount}");
             return parts.Count > 0 ? string.Join(", ", parts) : "内容物";
         }

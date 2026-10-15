@@ -12,7 +12,7 @@ namespace RimWorldMCP.Tools
     public class Tool_CheckStockpileFor : ITool
     {
         public string Name => "check_stockpile_for";
-        public string Description => "检查指定物品符合哪些存储区的条件。输入物品名称（中文/defName），列出地图上所有存储区的允许状态和优先级。";
+        public string Description => "检查指定物品符合哪些储藏区的条件。输入物品名称（中文/defName），列出地图上所有储藏区的允许状态和优先级。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -51,10 +51,10 @@ namespace RimWorldMCP.Tools
                     if (def == null)
                         return ToolResult.Error($"未找到物品: {itemName}。请使用 search_thing_def 查询可用物品名。");
 
-                    // 遍历所有存储区
+                    // 遍历所有储藏区
                     var zones = map.zoneManager.AllZones.OfType<Zone_Stockpile>().ToList();
                     if (zones.Count == 0)
-                        return ToolResult.Success($"地图上没有存储区。{def.label} ({def.defName}) 无处可存——请先用 create_stockpile 创建。");
+                        return ToolResult.Success($"地图上没有储藏区。{def.label} ({def.defName}) 无处可存——请先用 create_stockpile 创建。");
 
                     var sb = new StringBuilder();
                     sb.AppendLine($"物品: {def.label} ({def.defName})");
@@ -83,9 +83,9 @@ namespace RimWorldMCP.Tools
                     }
 
                     if (acceptsCount == 0)
-                        sb.AppendLine($"\n⚠ 所有 {zones.Count} 个存储区都不接收 {def.label}，请用 manage_stockpile_filter 调整筛选条件或 create_stockpile 新建。");
+                        sb.AppendLine($"\n⚠ 所有 {zones.Count} 个储藏区都不接收 {def.label}，请用 manage_stockpile_filter 调整筛选条件或 create_stockpile 新建。");
                     else
-                        sb.AppendLine($"\n{acceptsCount}/{zones.Count} 个存储区可接收");
+                        sb.AppendLine($"\n{acceptsCount}/{zones.Count} 个储藏区可接收");
 
                     return ToolResult.Success(sb.ToString().TrimEnd());
                 }

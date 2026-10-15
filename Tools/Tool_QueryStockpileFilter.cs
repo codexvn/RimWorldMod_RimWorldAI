@@ -12,14 +12,14 @@ namespace RimWorldMCP.Tools
     public class Tool_QueryStockpileFilter : ITool
     {
         public string Name => "query_stockpile_filter";
-        public string Description => "查询存储区的筛选规则，以树形结构展示允许/禁止的物品分类。支持按需展开层级或搜索过滤。同时显示所有可用优先级和当前优先级。路径段支持中文 label 和 defName。";
+        public string Description => "查询储藏区的筛选规则，以树形结构展示允许/禁止的物品分类。支持按需展开层级或搜索过滤。同时显示所有可用优先级和当前优先级。路径段支持中文 label 和 defName。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
             properties = new
             {
-                pos_x = new { type = "integer", description = "存储区范围内任意格 X 坐标" },
-                pos_y = new { type = "integer", description = "存储区范围内任意格 Y 坐标" },
+                pos_x = new { type = "integer", description = "储藏区范围内任意格 X 坐标" },
+                pos_y = new { type = "integer", description = "储藏区范围内任意格 Y 坐标" },
                 mode = new
                 {
                     type = "string",
@@ -82,7 +82,7 @@ namespace RimWorldMCP.Tools
                     var cell = new IntVec3(posX, 0, posY);
                     var zone = map.zoneManager.ZoneAt(cell) as Zone_Stockpile;
                     if (zone == null)
-                        return ToolResult.Error($"({posX}, {posY}) 处没有存储区。请使用 get_structure_layout 查看存储区位置。");
+                        return ToolResult.Error($"({posX}, {posY}) 处没有储藏区。请使用 get_structure_layout 查看储藏区位置。");
 
                     var settings = zone.settings;
                     var filter = settings.filter;

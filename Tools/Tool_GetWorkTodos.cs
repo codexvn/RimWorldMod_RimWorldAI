@@ -262,7 +262,7 @@ namespace RimWorldMCP.Tools
                 .Select(g => $"{g.Key}: {g.Sum(t => t.stackCount)} 个，{g.Count()} 堆")
                 .ToList();
 
-            var summary = haulables.Count == 0 ? "无明显露天/区外搬运压力" : $"{haulables.Count} 堆物品在存储区外";
+            var summary = haulables.Count == 0 ? "无明显露天/区外搬运压力" : $"{haulables.Count} 堆物品在储藏区外";
             return new TodoSection("搬运", haulables.Count, haulables.Count > 0 ? "低" : "-", summary, grouped);
         }
 

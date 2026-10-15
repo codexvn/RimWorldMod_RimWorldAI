@@ -11,7 +11,7 @@ namespace RimWorldMCP.Tools
     public class Tool_HaulItem : ITool, IRequiresAdvanceTick
     {
         public string Name => "haul_item";
-        public string Description => "搬运物品：指定殖民者拾取物品并搬运到目标位置。不提供目标坐标则自动寻找最佳存储区。相当于游戏中的\"优先搬运\"右键操作。";
+        public string Description => "搬运物品：指定殖民者拾取物品并搬运到目标位置。不提供目标坐标则自动寻找最佳储藏区。相当于游戏中的\"优先搬运\"右键操作。";
 
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
@@ -20,8 +20,8 @@ namespace RimWorldMCP.Tools
             {
                 colonist_id = new { type = "integer", description = "殖民者 ID（来自 get_colonists）" },
                 thing_id = new { type = "integer", description = "物品唯一 ID（来自 get_tile_detail 或 find_thing）" },
-                pos_x = new { type = "integer", description = "目标 X 坐标（可选，与 pos_y 配对。不填则自动放入最佳存储区）" },
-                pos_y = new { type = "integer", description = "目标 Y 坐标（可选，与 pos_x 配对。不填则自动放入最佳存储区）" },
+                pos_x = new { type = "integer", description = "目标 X 坐标（可选，与 pos_y 配对。不填则自动放入最佳储藏区）" },
+                pos_y = new { type = "integer", description = "目标 Y 坐标（可选，与 pos_x 配对。不填则自动放入最佳储藏区）" },
                 count = new { type = "integer", description = "搬运数量（可选，默认全部）" },
                 queue = new { type = "boolean", description = "加入任务队列末尾而非立即执行（默认 true）", @default = true }
             },
@@ -133,12 +133,12 @@ namespace RimWorldMCP.Tools
                     }
                     else
                     {
-                        // 自动寻找最佳存储区
+                        // 自动寻找最佳储藏区
                         job = HaulAIUtility.HaulToStorageJob(pawn, thing, true);
                         if (job == null)
-                            return ToolResult.Error($"没有可用存储区放置 {thing.Label}。请先创建存储区或指定目标坐标");
+                            return ToolResult.Error($"没有可用储藏区放置 {thing.Label}。请先创建储藏区或指定目标坐标");
 
-                        destInfo = "搬运到最佳存储区";
+                        destInfo = "搬运到最佳储藏区";
                     }
 
                     // 确保 job count 有效（覆盖可能的 0 值）

@@ -12,14 +12,14 @@ namespace RimWorldMCP.Tools
     public class Tool_ManageStockpileFilter : ITool, IRequiresAdvanceTick
     {
         public string Name => "manage_stockpile_filter";
-        public string Description => "修改存储区设置，通过 ops 数组批量操作。支持改优先级、添加/移除物品或分类、腐烂/新鲜/易腐开关。item 自动匹配分类或物品名（中文/defName均可）。";
+        public string Description => "修改储藏区设置，通过 ops 数组批量操作。支持改优先级、添加/移除物品或分类、腐烂/新鲜/易腐开关。item 自动匹配分类或物品名（中文/defName均可）。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
             properties = new
             {
-                pos_x = new { type = "integer", description = "存储区范围内任意格 X 坐标" },
-                pos_y = new { type = "integer", description = "存储区范围内任意格 Y 坐标" },
+                pos_x = new { type = "integer", description = "储藏区范围内任意格 X 坐标" },
+                pos_y = new { type = "integer", description = "储藏区范围内任意格 Y 坐标" },
                 ops = new
                 {
                     type = "array",
@@ -81,7 +81,7 @@ namespace RimWorldMCP.Tools
                         return ToolResult.Error($"坐标 ({posX}, {posY}) 超出地图范围");
                     var zone = map.zoneManager.ZoneAt(cell) as Zone_Stockpile;
                     if (zone == null)
-                        return ToolResult.Error($"({posX}, {posY}) 处没有存储区");
+                        return ToolResult.Error($"({posX}, {posY}) 处没有储藏区");
 
                     var filter = zone.settings.filter;
                     var results = new List<string>();
@@ -158,9 +158,9 @@ namespace RimWorldMCP.Tools
                         }
                     }
 
-                    return ToolResult.Success($"存储区 ({posX},{posY}) 已更新: {string.Join("; ", results)}");
+                    return ToolResult.Success($"储藏区 ({posX},{posY}) 已更新: {string.Join("; ", results)}");
                 }
-                catch (Exception ex) { return ToolResult.Error($"管理存储区失败: {ex.Message}"); }
+                catch (Exception ex) { return ToolResult.Error($"管理储藏区失败: {ex.Message}"); }
             });
         }
 

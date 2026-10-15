@@ -32,6 +32,7 @@
 
   <!-- 建造 -->
   <RimWorldMCP_Tool_designate_build>建造蓝图</RimWorldMCP_Tool_designate_build>
+  <RimWorldMCP_Tool_designate_build_area>批量建造</RimWorldMCP_Tool_designate_build_area>
   <RimWorldMCP_Tool_designate_room>快速建造房间</RimWorldMCP_Tool_designate_room>
   <RimWorldMCP_Tool_uninstall_building>拆卸建筑</RimWorldMCP_Tool_uninstall_building>
   <RimWorldMCP_Tool_install_minified_thing>安装微缩物品</RimWorldMCP_Tool_install_minified_thing>
@@ -186,6 +187,7 @@
 
   <!-- 任务 -->
   <RimWorldMCP_Tool_list_quests>任务列表（分页）</RimWorldMCP_Tool_list_quests>
+  <RimWorldMCP_Tool_list_construction>建造进度</RimWorldMCP_Tool_list_construction>
   <RimWorldMCP_Tool_accept_quest>接受任务</RimWorldMCP_Tool_accept_quest>
 
 </LanguageData>

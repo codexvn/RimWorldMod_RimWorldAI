@@ -91,7 +91,7 @@ namespace RimWorldMCP.Tools
                     if (!JobQueueHelper.TryTake(pawn, job, QueueMode.Replace))
                         return ToolResult.Error($"{pawn.Name.ToStringShort} 无法执行救援（目标可能已被占用或当前任务无法中断）。");
 
-                    return ToolResult.Success($"小人已前往救援: {target.Name}");
+                    return ToolResult.Success($"殖民者已前往救援: {target.Name}");
                 }
                 catch (Exception ex)
                 {

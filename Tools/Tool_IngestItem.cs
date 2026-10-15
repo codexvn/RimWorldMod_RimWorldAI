@@ -12,7 +12,7 @@ namespace RimWorldMCP.Tools
     public class Tool_IngestItem : ITool, IRequiresAdvanceTick
     {
         public string Name => "ingest_item";
-        public string Description => "强制殖民者食用/饮用/服用指定物品（食物、药物、饮料）。利用游戏 Job 系统（Ingest），小人将自动走过去使用。";
+        public string Description => "强制殖民者食用/饮用/服用指定物品（食物、药物、饮料）。利用游戏 Job 系统（Ingest），殖民者将自动走过去使用。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -107,7 +107,7 @@ namespace RimWorldMCP.Tools
                     if (!JobQueueHelper.TryTake(pawn, job, QueueMode.End))
                         return ToolResult.Error($"{pawn.Name.ToStringShort} 无法执行服食（物品可能已被占用或当前任务无法中断）。");
 
-                    return ToolResult.Success($"小人已前往服食: {thing.Label} x{maxAmount}");
+                    return ToolResult.Success($"殖民者已前往服食: {thing.Label} x{maxAmount}");
                 }
                 catch (Exception ex)
                 {

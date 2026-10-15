@@ -131,7 +131,7 @@ namespace RimWorldMCP.Tools
                     if (zone.Cells.Count == 0)
                     {
                         map.zoneManager.DeregisterZone(zone);
-                        return ToolResult.Error("指定区域的所有单元格已被其他存储区占用");
+                        return ToolResult.Error("指定区域的所有单元格已被其他储藏区占用");
                     }
 
                     zone.CheckContiguous();
@@ -143,20 +143,20 @@ namespace RimWorldMCP.Tools
                         if (!reachable)
                         {
                             map.zoneManager.DeregisterZone(zone);
-                            return ToolResult.Error("殖民者无法到达此存储区（被墙壁/障碍物完全阻隔），请确保有门连通或传 ignore_unreachable=true。");
+                            return ToolResult.Error("殖民者无法到达此储藏区（被墙壁/障碍物完全阻隔），请确保有门连通或传 ignore_unreachable=true。");
                         }
                     }
 
                     var sb = new StringBuilder();
                     sb.Append(isRange
-                        ? $"已创建存储区 ({minX},{minZ})~({maxX},{maxZ}) [{maxX - minX + 1}x{maxZ - minZ + 1}]：{added} 格"
-                        : $"已创建存储区 ({posX}, {posY}) [1x1]：{added} 格");
+                        ? $"已创建储藏区 ({minX},{minZ})~({maxX},{maxZ}) [{maxX - minX + 1}x{maxZ - minZ + 1}]：{added} 格"
+                        : $"已创建储藏区 ({posX}, {posY}) [1x1]：{added} 格");
                     if (skipped > 0) sb.Append($"（跳过 {skipped} 格）");
                     sb.Append($" | 预设={presetStr}，优先级={priorityStr}");
 
                     return ToolResult.Success(sb.ToString());
                 }
-                catch (Exception ex) { return ToolResult.Error($"创建存储区失败: {ex.Message}"); }
+                catch (Exception ex) { return ToolResult.Error($"创建储藏区失败: {ex.Message}"); }
             });
         }
 

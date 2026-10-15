@@ -29,7 +29,7 @@ namespace RimWorldMCP.Tools
             sb.AppendLine("标准矩形房间，四面墙体，可选门和地板。");
             sb.AppendLine("参数: external_size=13 (外径/墙体占地), door_sides=bottom");
             sb.AppendLine("占地: external_size×external_size — 如外径13则内部11x11");
-            sb.AppendLine("适用: 独立建筑、工坊、厨房、研究室、初期避难所");
+            sb.AppendLine("适用: 独立建筑、工坊、厨房、研究台、初期避难所");
             sb.AppendLine();
 
             // nine_grid
@@ -37,7 +37,7 @@ namespace RimWorldMCP.Tools
             sb.AppendLine("3行×3列共9个房间，相邻房间共用墙壁。中心房间四通八达，角房间两面向外。");
             sb.AppendLine("参数: external_size=13 (每间外径/墙体占地)");
             sb.AppendLine("占地: 37×37（外径13时；相邻房间共用墙）");
-            sb.AppendLine("建议: 中心作餐厅/娱乐室，外围作工坊/卧室/厨房/研究室/牢房/冷库/医院/仓库");
+            sb.AppendLine("建议: 中心作餐厅/娱乐室，外围作工坊/卧室/厨房/研究台/牢房/冷库/医院/仓库");
             sb.AppendLine("适用: 综合性基地核心区，紧凑高效");
             sb.AppendLine();
 

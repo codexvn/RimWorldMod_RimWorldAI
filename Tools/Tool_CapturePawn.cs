@@ -80,7 +80,7 @@ namespace RimWorldMCP.Tools
                     // 演示俘虏概念（首次俘获时触发教程，无副作用）
                     PlayerKnowledgeDatabase.KnowledgeDemonstrated(ConceptDefOf.Capturing, KnowledgeAmount.Total);
 
-                    return ToolResult.Success($"小人已前往俘虏: {target.Name}");
+                    return ToolResult.Success($"殖民者已前往俘虏: {target.Name}");
                 }
                 catch (Exception ex)
                 {
