@@ -86,7 +86,7 @@ find_enemies(show_movement=true) + get_colonists
 | `force_attack(attacks=[{colonist_id, target_id, attack_mode:"ranged"}])` | 远程集火特定目标，校验射程/视线/距离 |
 | `force_attack(attacks=[{colonist_id, target_id, attack_mode:"melee"}])` | 近战冲锋追杀，AI 自动路径→贴脸 |
 
-`force_attack` 返回"太近"→换 `melee`；返回"无法击中目标"→无视线，用 `shooting_position_grid` 换位。
+`force_attack` 返回"太近"→ 把该条目的 `attack_mode` 改为 `melee`；返回"无法击中目标"→无视线，用 `shooting_position_grid` 换位。
 
 ## 阶段 ④：推进
 

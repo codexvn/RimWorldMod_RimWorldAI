@@ -31,7 +31,7 @@ tags: ["概念/战斗/掩体", "概念/战斗/防御工事", "概念/战斗/战�
 
 ## 标准流程
 
-1. `toggle_pause` 暂停游戏（或 `advance_tick speed=0.5` 半速观察），先判断敌人方向。
+1. `toggle_pause` 暂停游戏（冻结模式下默认已暂停）；需要边走边看时用 `advance_tick(speed=0.5)` 半速小步推进，先判断敌人方向。
 2. `find_enemies(show_movement=true)` 获取敌人位置、移动方向和预计接敌路线。
 3. `get_colonists` 判断谁适合近战、远程、医疗和后勤。
 4. `shooting_position_grid` 在敌人接近路线附近扫描远程位。
@@ -251,7 +251,7 @@ tags: ["概念/战斗/掩体", "概念/战斗/防御工事", "概念/战斗/战�
 | 征召战斗人员 | `draft_pawn` |
 | 装备武器护甲 | `equip_pawn` / `force_dress` |
 | 集火或追杀 | `force_attack` |
-| 恢复/减速 | `toggle_pause` |
+| 推进/调速 | `advance_tick(ticks, speed)` |
 
 ## 激活时机
 
