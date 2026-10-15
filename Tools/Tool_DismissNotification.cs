@@ -10,7 +10,7 @@ namespace RimWorldMCP.Tools
     public class Tool_DismissNotification : ITool, INoMapRequired
     {
         public string Name => "dismiss_notification";
-        public string Description => "关闭/清除游戏内的信封通知。可指定 letter_id 关闭单个，或用 type 批量关闭（如 positive、negative、threat、all 等）。";
+        public string Description => "关闭/清除游戏内的信件通知。可指定 letter_id 关闭单个，或用 type 批量关闭（如 positive、negative、threat、all 等）。";
 
         public (int minX, int minZ, int maxX, int maxZ)? GetTargetRange(JsonElement? args) => null;
 
@@ -19,7 +19,7 @@ namespace RimWorldMCP.Tools
             type = "object",
             properties = new
             {
-                letter_id = new { type = "integer", description = "可选。要关闭的信封 ID（来自 get_notifications 的 ID 字段）" },
+                letter_id = new { type = "integer", description = "可选。要关闭的信件 ID（来自 get_notifications 的 ID 字段）" },
                 type = new { type = "string", description = "可选。批量关闭类型: positive(正面), negative(负面), threat(威胁), death(死亡), neutral(事件), all(全部可关闭)" }
             }
         });
@@ -40,7 +40,7 @@ namespace RimWorldMCP.Tools
             {
                 var letters = Find.LetterStack.LettersListForReading;
                 if (letters.Count == 0)
-                    return ToolResult.Success("当前没有信封通知可关闭。");
+                    return ToolResult.Success("当前没有信件通知可关闭。");
 
                 JsonElement idEl = default, typeEl = default;
                 var hasId = args?.TryGetProperty("letter_id", out idEl) == true;
@@ -58,7 +58,7 @@ namespace RimWorldMCP.Tools
                     foreach (var let in letters)
                         if (let.ID == id) { toRemove.Add(let); break; }
                     if (toRemove.Count == 0)
-                        return ToolResult.Error($"未找到 ID={id} 的信封通知。请用 get_notifications 获取最新列表。");
+                        return ToolResult.Error($"未找到 ID={id} 的信件通知。请用 get_notifications 获取最新列表。");
                 }
                 else if (hasType)
                 {
@@ -92,8 +92,8 @@ namespace RimWorldMCP.Tools
                 }
 
                 return ToolResult.Success(closed > 0
-                    ? $"已关闭 {closed} 个信封通知。"
-                    : "没有符合条件的信封通知可关闭。");
+                    ? $"已关闭 {closed} 个信件通知。"
+                    : "没有符合条件的信件通知可关闭。");
             });
         }
     }

@@ -10,7 +10,7 @@ namespace RimWorldMCP.Tools
     public class Tool_GetNotifications : ITool, INoMapRequired
     {
         public string Name => "get_notifications";
-        public string Description => "列出当前游戏内所有未关闭的信封通知（Letter），以及活跃警报。用于查看需要处理的游戏事件。";
+        public string Description => "列出当前游戏内所有未关闭的信件通知（Letter），以及活跃警报。用于查看需要处理的游戏事件。";
 
         public (int minX, int minZ, int maxX, int maxZ)? GetTargetRange(JsonElement? args) => null;
 
@@ -25,10 +25,10 @@ namespace RimWorldMCP.Tools
             var sb = new StringBuilder();
             var letters = Find.LetterStack.LettersListForReading;
             if (letters.Count == 0)
-                sb.AppendLine("当前没有信封通知。");
+                sb.AppendLine("当前没有信件通知。");
             else
             {
-                sb.AppendLine($"## 信封通知 ({letters.Count})");
+                sb.AppendLine($"## 信件通知 ({letters.Count})");
                 sb.AppendLine();
                 for (int i = 0; i < letters.Count; i++)
                 {
@@ -60,7 +60,7 @@ namespace RimWorldMCP.Tools
             }
 
             if (letters.Count == 0 && alerts.Count == 0)
-                sb.AppendLine("無任何通知或警报。");
+                sb.AppendLine("无任何通知或警报。");
 
             return Task.FromResult(ToolResult.Success(sb.ToString().TrimEnd()));
         }

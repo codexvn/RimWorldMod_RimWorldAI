@@ -148,7 +148,7 @@ namespace RimWorldMCP.Tools
                 {
                     interrupted = true;
                     interruptReason = eventStop ? $"事件触发 — {Harmony.NotificationBus.PeekBriefSummary()}"
-                        : colonistsFleeing ? "殖民者逃跑/恐慌"
+                        : colonistsFleeing ? "殖民者逃跑中"
                         : "殖民者出现空闲";
                     completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();
                     if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
