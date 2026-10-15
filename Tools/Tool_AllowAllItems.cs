@@ -27,14 +27,16 @@ namespace RimWorldMCP.Tools
                     Map map = Find.CurrentMap;
                     if (map == null) return ToolResult.Error("没有当前地图，请先加载游戏存档。");
 
+                    // 走官方 Designator_Unforbid 的 CanDesignateThing + DesignateThing
+                    // （含游戏全部校验、Notify_Unforbidden 事件、reachability 缓存清理）
+                    var designator = new RimWorld.Designator_Unforbid();
                     int allowed = 0, skipped = 0;
                     foreach (Thing thing in map.listerThings.AllThings)
                     {
-                        CompForbiddable comp = thing.TryGetComp<CompForbiddable>();
-                        if (comp == null) { skipped++; continue; }
-                        if (!comp.Forbidden) { skipped++; continue; }
-
-                        comp.Forbidden = false;
+                        if (thing is not ThingWithComps) { skipped++; continue; }
+                        var result = designator.CanDesignateThing(thing);
+                        if (!result.Accepted) { skipped++; continue; }
+                        designator.DesignateThing(thing);
                         allowed++;
                     }
 

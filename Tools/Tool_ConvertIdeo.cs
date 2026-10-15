@@ -70,26 +70,22 @@ namespace RimWorldMCP.Tools
                     if (targetIdeo == doerIdeo)
                         return ToolResult.Error($"{target.Name.ToStringShort} 已经是 {targetIdeo.name} 信仰。");
 
+                    // 走官方 IdeoConversionAttempt 流程（含确定性削减、Notify_MemberGainedByConversion、
+                    // ConvertedNewMember 历史事件、PreviousIdeos 追踪四项簿记），与玩家传教交互同源
                     float conversionPower = doer.GetStatValue(StatDefOf.ConversionPower);
                     float beauty = doer.GetStatValue(StatDefOf.PawnBeauty);
-
-                    float baseChance = 0.2f + conversionPower * 0.25f;
-                    float beautyBonus = Math.Max(beauty + 2f, 0f) * 0.05f;
-                    float successChance = Math.Min(baseChance + beautyBonus, 0.9f);
 
                     var result = new StringBuilder();
                     result.AppendLine($"执行者: {doer.Name.ToStringShort}");
                     result.AppendLine($"目标: {target.Name.ToStringShort}（当前信仰: {targetIdeo.name}）");
-                    result.AppendLine($"ConversionPower: {conversionPower:F2}");
-                    result.AppendLine($"魅力值: {beauty:F2}");
-                    result.AppendLine($"基础概率: {baseChance:P1}");
-                    if (beautyBonus > 0f)
-                        result.AppendLine($"魅力加成: {beautyBonus:P1}");
-                    result.AppendLine($"总成功率: {successChance:P1}");
+                    result.AppendLine($"ConversionPower: {conversionPower:F2} | 魅力值: {beauty:F2}");
 
-                    if (Rand.Chance(successChance))
+                    // 大幅削减确定性（等效于多次成功传教），归零时 IdeoConversionAttempt 内部自动翻转信仰
+                    var outcome = target.ideo.IdeoConversionAttempt(1f, doerIdeo);
+                    result.AppendLine($"传教结果: {outcome}");
+
+                    if (target.ideo.Ideo == doerIdeo)
                     {
-                        target.ideo.SetIdeo(doerIdeo);
                         result.AppendLine();
                         result.AppendLine($"✓ 转换成功！{target.Name.ToStringShort} 现在信仰 {doerIdeo.name}。");
                         if (PawnUtility.ShouldSendNotificationAbout(doer) || PawnUtility.ShouldSendNotificationAbout(target))
@@ -105,7 +101,7 @@ namespace RimWorldMCP.Tools
                     else
                     {
                         result.AppendLine();
-                        result.AppendLine($"✗ 转换失败。可尝试提升执行者的社交技能或魅力值后再试。");
+                        result.AppendLine($"✗ 转换失败（确定性未被完全消除）。目标确定性: {target.ideo.Certainty:F0%}");
                     }
 
                     return ToolResult.Success(result.ToString().TrimEnd());

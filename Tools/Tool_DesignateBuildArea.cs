@@ -65,8 +65,6 @@ namespace RimWorldMCP.Tools
             if (args.Value.TryGetProperty("shape", out var jShape) && jShape.ValueKind == JsonValueKind.String)
             {
                 shape = (jShape.GetString() ?? "").Trim();
-                if (!Helpers.ShapeCellsHelper.StyleNames.Any(n => string.Equals(n, shape, StringComparison.OrdinalIgnoreCase)))
-                    return ToolResult.Error($"不支持的 shape: {shape}。可选: {string.Join(", ", Helpers.ShapeCellsHelper.StyleNames)}。");
             }
 
             bool ignore_unreachable = false;

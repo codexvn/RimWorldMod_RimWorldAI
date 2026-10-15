@@ -18,13 +18,20 @@ namespace RimWorldMCP.Helpers
             "FilledRectangle", "EmptyRectangle", "FilledOval", "EmptyOval", "Line", "AngledLine"
         };
 
-        /// <summary>schema 里的 shape 参数定义（各区域类工具共用）</summary>
+        /// <summary>schema 里的 shape 参数定义（各区域类工具共用）。枚举运行时从 DefDatabase 生成，
+        /// 自动包含 Designator Shapes 等扩展 mod 注册的额外形状（Circle/Hexagon/SunLamp 等）</summary>
         public static object ShapeProperty => new
         {
             type = "string",
-            description = "放置形状（可选，默认矩形范围）。官方 DrawStyle 六种: FilledRectangle=实心矩形, EmptyRectangle=矩形边框, FilledOval=实心椭圆, EmptyOval=椭圆边框, Line=直线, AngledLine=斜线。形状由 pos~end 两点确定。",
-            @enum = StyleNames
+            description = $"放置形状（可选，默认矩形范围）。官方 DrawStyle + 扩展 mod 共 {GetAvailableStyleNames().Count} 种: {string.Join(", ", GetAvailableStyleNames())}。形状由 pos~end 两点确定。"
         };
+
+        /// <summary>运行时获取全部可用形状名（含 mod 扩展）</summary>
+        public static List<string> GetAvailableStyleNames() =>
+            DefDatabase<DrawStyleDef>.AllDefsListForReading
+                .Select(d => d.defName)
+                .Where(n => !string.IsNullOrEmpty(n))
+                .ToList();
 
         /// <summary>
         /// 解析形状参数并产出格子集。shape 为空返回 null（调用方维持原矩形行为）；
@@ -36,9 +43,12 @@ namespace RimWorldMCP.Helpers
             var def = DefDatabase<DrawStyleDef>.AllDefsListForReading.FirstOrDefault(d =>
                 string.Equals(d.defName, shape, StringComparison.OrdinalIgnoreCase));
             if (def == null)
-                throw new ArgumentException($"未知形状 \"{shape}\"，可选: {string.Join(", ", StyleNames)}");
+                throw new ArgumentException($"未知形状 \"{shape}\"，可用: {string.Join(", ", GetAvailableStyleNames().Take(12))}...");
             var cells = new List<IntVec3>();
             def.DrawStyleWorker.Update(start, end, cells);
+            // 官方 Dragger 在 Update 后做去重（CanHaveDuplicates 默认 true），对齐口径
+            if (def.DrawStyleWorker.CanHaveDuplicates)
+                cells = cells.Distinct().ToList();
             return cells;
         }
 
