@@ -6,7 +6,7 @@
 
 RimWorld MCP 是一个后台服务 Mod，它在游戏内启动一个 MCP (Model Context Protocol) 服务器，将游戏的几乎所有操作——建造、制造、战斗、医疗、贸易、种植等——暴露为标准化的 AI 工具。AI 可以像玩家一样读取游戏状态、下达指令。
 
-**注意：本 Mod 本身不包含 AI。** 你需要同时订阅 [RimWorld Agent](https://steamcommunity.com/sharedfiles/filedetails/?id=3732261723) 来获得 AI 自主管理能力。
+**注意：本 Mod 本身不包含 AI。** 你需要同时订阅 [RimWorld Agent](https://steamcommunity.com/sharedfiles/filedetails/?id=3737567709) 来获得 AI 自主管理能力。
 
 ## 功能特性
 
@@ -84,150 +84,283 @@ L01=#1.14D1.14#1
 
 ## 工具清单
 
-### 通用查询 (8)
-| `get_game_context` | 游戏全局状态快照 |
-| `get_resources` | 资源库存报告 |
-| `check_colony` | 殖民地提醒（空闲/崩溃/流血/食物/防御） |
-| `get_work_todos` | 汇总当前待办工作列表 |
-| `toggle_pause` | 切换游戏暂停状态 |
-| `advance_tick` | 让游戏运行指定 tick 数后暂停返回状态 |
-| `get_mcp_latency` | 探查 Agent ↔ 游戏延迟 |
-| `check_map_loaded` | 检查游戏和地图加载状态 |
+<!-- 本节由 scripts/generate_workshop_description.py 生成，手工修改的内容会在下次生成时被覆盖 -->
 
-### 网格查询 (6)
-| `get_tile_detail` | 指定坐标范围详情（建筑/物品/植物/生物） |
-| `get_tile_grid` | 文本化字符网格地图 |
-| `fertility_grid` | 地面肥沃度视图 |
-| `terrain_grid` | 地形类型视图 |
-| `temperature_grid` | 温度分布视图 |
-| `pollution_grid` | 污染程度视图 |
+共 132 个工具，分 28 类。「中文名」一列取自简体中文翻译，「说明」一列取自各工具描述的第一句话；完整的描述与参数以 MCP 客户端的 `tools/list` 输出为准。
 
-### 制造 (4)
-| `list_recipes` | 列出可用配方 |
-| `create_production_bill` | 创建制造单据 |
-| `get_bills` | 查看工作单状态 |
-| `manage_bill` | 管理单据（暂停/恢复/删除/优先级） |
+### 通用查询 (17)
 
-### 建造 (4)
-| `designate_build` | 放置建造蓝图 |
-| `designate_room` | 快速建造矩形房间（墙+门+地板） |
-| `uninstall_building` | 拆卸建筑为微缩物品 |
-| `install_minified_thing` | 安装微缩物品到指定坐标 |
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `get_game_context` | 全局快照 | 获取当前游戏的完整状态上下文：游戏与地图的加载状态、殖民地概况、资源库存与食物储备、电力、研究进度、地图敌人、威胁与财富、天气、活跃警报、当前工作单 |
+| `get_session_id` | 会话ID | 获取当前游戏的 MCP 会话 ID（持久化到存档的唯一标识） |
+| `set_session_id` | 设置会话ID | 设置当前游戏的 Agent 会话 ID（由 Agent 同步 ACP backend session 到存档持久化） |
+| `get_resources` | 资源库存 | 获取殖民地当前资源库存详细报告，包括基础材料、食物、药品、装备、电力等 |
+| `check_colony` | 殖民地检查 | 获取殖民地当前需关注的提醒 |
+| `get_work_todos` | 待办工作 | 汇总当前地图所有主要待办工作来源：建造、地图标记、工作单、医疗、囚犯、研究、搬运压力和空闲殖民者 |
+| `toggle_pause` | 切换暂停 | 切换暂停或设置游戏速度档位 |
+| `advance_tick` | 推进时间 | 受控推进游戏时间（冻结模式下的唯一时间前进方式） |
+| `get_mcp_latency` | MCP延迟 | 探查 Agent 与游戏之间的 MCP 延迟：HTTP 往返时间 + 主线程命令队列深度 |
+| `get_game_speed` | 游戏速度 | 获取当前游戏速度：所在的档位与运行时的真实倍率（同一档位的倍率随游戏情况变化），以及强制减速的剩余时间 |
+| `get_notifications` | 通知列表 | 列出当前游戏内所有未关闭的信件通知（Letter），以及活跃警报 |
+| `dismiss_notification` | 关闭通知 | 关闭/清除游戏内的信件通知 |
+| `restart_game` | 重新开始游戏 | 使用开发者快速测试功能重新开始游戏（全新 Crashlanded 开局，Cassandra Classic / Rough 难度，随机世界+地块） |
+| `eval` | 执行表达式（反射探查） | 在游戏进程内求值 C# 表达式（DynamicExpresso） |
+| `list_saves` | 存档列表（分页） | 列出本机可加载的存档（名称、保存时间、大小），最近保存的排在前面，分页返回 |
+| `load_game` | 加载存档 | 加载指定的已有存档，等到加载完成后返回地图大小与殖民者数；加载完成后工具会把游戏置为暂停（不改用户的「读档后暂停」偏好），在主菜单或已有游戏时都可调用；已有游戏会被丢弃，在存档中调用必须传 i_know_danger=true 确认放弃未保存的进度，想保留进度请先保存 |
+| `restart_process` | 重启游戏进程 | 重启整个游戏进程，用于让重新编译部署的 Mod 生效 |
 
-### 标记 (5)
-| `designate_mine` | 标记采矿（矩形范围） |
-| `designate_plants_cut` | 标记植物砍伐 |
-| `designate_harvest` | 标记作物收割 |
-| `designate_deconstruct` | 标记建筑拆除 |
-| `designate_clear_plants` | 标记清除非树木植物 |
+### 网格查询 (7)
 
-### 存储/种植 (6)
-| `create_stockpile` | 创建物品储藏区 |
-| `create_growing_zone` | 创建种植区 |
-| `set_grower_plant` | 设置种植区作物 |
-| `manage_stockpile_filter` | 管理储藏区物品筛选 |
-| `delete_zone` | 删除区域 |
-| `expand_zone` | 扩展区域范围 |
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `get_tile_detail` | 坐标详情 | 获取指定坐标范围内所有物品、建筑、植物的详细列表，含精确坐标 |
+| `get_tile_grid` | 网格地图 | 获取指定区域的文本化多层网格地图（支持 Chunk 或坐标两种查询模式） |
+| `fertility_grid` | 肥沃度图 | 获取指定区域的肥沃度网格（支持 Chunk 或坐标两种查询模式） |
+| `terrain_grid` | 地形图 | 获取指定区域的地形类型网格（支持 Chunk 或坐标两种查询模式） |
+| `temperature_grid` | 温度图 | 获取指定区域的温度网格（支持 Chunk 或坐标两种查询模式） |
+| `pollution_grid` | 污染图 | 获取指定区域的污染网格（支持 Chunk 或坐标两种查询模式） |
+| `list_chunks` | Chunk列表 | 获取指定矩形范围覆盖的 chunk ID 列表（行主序） |
 
-### 装备 (3)
-| `find_equipment` | 搜索地图可用武器/衣物 |
-| `get_recommended_apparel` | 按游戏评分推荐衣物 |
-| `get_recommended_weapon` | 按科技等级推荐武器 |
+### 制造 (5)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `list_recipes` | 配方列表 | 列出当前可用的制造配方（已研究解锁的） |
+| `create_production_bill` | 新建工作单 | 在指定工作台上创建制造（生产）单据 |
+| `get_bills` | 工作单列表 | 查看当前所有制造工作单的状态 |
+| `manage_bill` | 管理工作单 | 管理现有的制造工作单：暂停、恢复、删除、提高/降低优先级 |
+| `list_craftable_gear` | 可制造装备（分页） | 分页查询当前可制造的武器和装备配方 |
+
+### 建造 (5)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `designate_build` | 建造蓝图 | 在指定地图坐标放置建造蓝图 |
+| `designate_build_area` | 批量建造 | 范围批量放置建造蓝图（墙、地板、家具、电线等） |
+| `designate_room` | 快速建造房间 | 快速建造一个矩形房间 |
+| `uninstall_building` | 拆卸建筑 | 拆卸指定建筑为微缩物品 |
+| `install_minified_thing` | 安装微缩物品 | 将微缩物品（已拆卸的建筑）安装到指定坐标 |
+
+### 标记 (6)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `designate_mine` | 开采标记 | 标记指定区域的岩石/矿物以供开采 |
+| `designate_plants_cut` | 砍伐标记 | 标记指定区域的树木及可收获植物（如龙血树、仙人掌等）进行砍伐收获 |
+| `designate_harvest` | 收割标记 | 标记指定区域已成熟的作物进行收割 |
+| `designate_deconstruct` | 拆除标记 | 标记指定区域的建筑/墙体以供拆除 |
+| `designate_clear_plants` | 清除杂草 | 标记指定区域的杂草、灌木等非树木非收获植物进行割除 |
+| `designate_remove_floor` | 拆除地板 | 标记拆除指定区域的可拆卸地板，还原为自然地形 |
+
+### 存储/种植 (8)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `create_stockpile` | 新建储藏区 | 创建物品储藏区并配置筛选规则 |
+| `create_growing_zone` | 新建种植区 | 在指定矩形区域创建种植区并设置要种植的植物 |
+| `set_grower_plant` | 设置作物 | 设置水栽培盆或已有种植区的植物类型 |
+| `manage_stockpile_filter` | 储藏区筛选 | 修改储藏区设置，通过 ops 数组批量操作 |
+| `query_stockpile_filter` | 查看储藏区筛选 | 查询储藏区的筛选规则，以树形结构展示允许/禁止的物品分类 |
+| `check_stockpile_for` | 查物品可入的储藏区 | 检查指定物品符合哪些储藏区的条件 |
+| `delete_zone` | 删除区域 | 删除指定位置的储藏区或种植区 |
+| `expand_zone` | 扩展区域 | 扩展现有区域（储存区/种植区） |
+
+### 装备管理 (3)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `find_equipment` | 搜索装备 | 搜索地图上所有可用的武器和衣物装备，按类型和品质分组，用于装备升级决策 |
+| `get_recommended_apparel` | 推荐衣物 | 获取指定殖民者的推荐衣物列表，按游戏内置更换衣物评分从高到低排列 |
+| `get_recommended_weapon` | 推荐武器 | 获取指定殖民者的推荐武器列表，按科技等级从高到低排列 |
+
+### 截图 (1)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `take_screenshot` | 截图 | 截取游戏原生画面，窗口、选中框等界面元素照常入图 |
 
 ### 研究 (5)
-| `list_research_projects` | 列出研究项目 |
-| `get_research_progress` | 获取研究进度 |
-| `set_research_project` | 设置研究项目 |
-| `stop_research` | 停止当前研究 |
-| `get_research_speed` | 研究速度详情 |
 
-### 殖民者 (4)
-| `get_colonists` | 殖民者信息 |
-| `get_colonist_needs` | 详细需求状态 |
-| `get_work_priorities` | 工作优先级表 |
-| `set_work_priority` | 设置工作优先级 |
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `list_research_projects` | 研究项目 | 列出所有研究项目及每个科技解锁的内容 |
+| `get_research_progress` | 研究进度 | 获取当前研究进度：当前正在研究的项目、完成百分比、所有项目的完成状态 |
+| `set_research_project` | 设置研究 | 设置当前研究项目 |
+| `stop_research` | 停止研究 | 停止当前研究项目 |
+| `get_research_speed` | 研究速度详情 | 获取研究效率详情：当前正在研究的人员、研究速度、研究台系数、全局倍率和预计剩余时间 |
 
-### 医疗 (5)
-| `get_colonist_health` | 健康报告 |
-| `schedule_operation` | 安排手术 |
-| `tend_now` | 立即治疗指定殖民者 |
-| `force_surgery` | 强制执行指定手术 |
-| `get_available_surgeries` | 列出可用手术 |
+### 殖民者需求 (4)
 
-### 战斗 (7)
-| `equip_pawn` | 强制殖民者拾取并装备 |
-| `draft_pawn` | 征召/解除征召 |
-| `get_defense_status` | 防御状态报告 |
-| `hold_combat_position` | 战斗守位并自动开火 |
-| `force_attack` | 强制攻击（无视掩体） |
-| `find_enemies` | 搜索地图上的敌人 |
-| `shooting_position_grid` | 射击位评分 |
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `get_colonists` | 殖民者信息 | 获取所有殖民者的详细信息，包括技能等级、心情、健康状态、当前装备和工作任务 |
+| `get_colonist_needs` | 殖民者需求 | 获取殖民者的详细需求状态：心情、食物、休息、娱乐、舒适、美观、户外等各项需求的当前百分比 |
+| `get_work_priorities` | 工作优先级 | 获取所有殖民者的完整工作优先级表 (0-4) |
+| `set_work_priority` | 设置工作优先级 | 批量设置殖民者的工作优先级 (0-4) |
+
+### 医疗 (6)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `get_colonist_health` | 健康报告 | 获取殖民者的详细健康报告 |
+| `schedule_operation` | 安排手术 | 为殖民者安排手术或医疗操作 |
+| `tend_now` | 立即治疗 | 指定殖民者现场治疗目标 |
+| `force_bed_rest` | 强制卧床 | 强制殖民者前往病床卧床休养（一次性任务，痊愈后自动起身） |
+| `force_surgery` | 强制手术 | 强制为殖民者执行手术，绕过所有正常限制（技能、药物、麻醉、失败率、Bill 系统） |
+| `get_available_surgeries` | 可用手术（分页） | 列出指定殖民者当前可用的所有手术，包含兼容的身体部位、产物、致死率和技能要求 |
+
+### 战斗 (8)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `equip_pawn` | 强制装备 | 批量强制殖民者去拾取并装备武器或衣物 |
+| `draft_pawn` | 征召切换 | 征召或解除征召殖民者 |
+| `get_defense_status` | 防御状态 | 获取殖民地防御状态报告：所有殖民者的武器装备、护甲覆盖、征召状态和战斗力评估 |
+| `hold_combat_position` | 战斗守位 | 批量命令殖民者前往战斗阵位并进入原版 Wait_Combat 待命 |
+| `force_attack` | 强制攻击 | 批量命令殖民者攻击指定目标 |
+| `find_enemies` | 搜索敌人 | 查找地图上所有敌对目标（含逃跑中状态），并列出每个已征召殖民者可攻击的敌人编号列表 |
+| `shooting_position_grid` | 射击位评分 | 在矩形范围内计算前 N 个最佳射击位置排名（复刻游戏原版 CastPositionPreference 评分公式） |
+| `defend_position` | 防御位置 | 设置、查询、清除殖民地防御位置（内存存储） |
 
 ### 右键菜单操作 (10)
-| `pick_up_item` | 拾取物品 |
-| `drop_equipment` | 丢弃装备 |
-| `strip_pawn` | 剥除目标衣物/装备 |
-| `arrest_pawn` | 逮捕目标 |
-| `rescue_pawn` | 救援倒地友方 |
-| `capture_pawn` | 俘虏倒地敌人 |
-| `ingest_item` | 服食物品 |
-| `force_dress` | 强制穿戴衣物 |
-| `haul_item` | 搬运物品到目标 |
-| `drop_carried` | 放下手中物品 |
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `pick_up_item` | 拾取物品 | 强制殖民者拾取指定物品到背包 |
+| `drop_equipment` | 丢弃装备 | 强制殖民者丢弃当前装备的主武器 |
+| `strip_pawn` | 剥除装备 | 强制殖民者剥除目标（尸体或活体）的所有衣物和装备 |
+| `arrest_pawn` | 逮捕目标 | 逮捕目标殖民者/访客 |
+| `rescue_pawn` | 救援目标 | 救援倒地受伤的殖民者/盟友 |
+| `capture_pawn` | 俘虏目标 | 俘虏倒地敌人 |
+| `ingest_item` | 服食物品 | 强制殖民者食用/饮用/服用指定物品（食物、药物、饮料） |
+| `force_dress` | 强制穿戴 | 批量强制殖民者拿取衣物给另一位殖民者穿上 |
+| `haul_item` | 搬运物品 | 搬运物品：指定殖民者拾取物品并搬运到目标位置 |
+| `drop_carried` | 放下物品 | 让殖民者放下手中正在搬运的物品 |
 
 ### 贸易 (2)
-| `list_faction_traders` | 列出可通讯的派系和商船 |
-| `trade_execute` | 执行交易 |
-| `allow_all_items` | 允许地图所有被禁止的物品 |
 
-### 搜索 (4)
-| `search_map` | 按类型搜索地图事物 |
-| `find_pawn` | 搜索指定角色/生物 |
-| `get_thing_def` | 查询物品定义详情 |
-| `search_thing_def` | 按关键词搜索 ThingDef |
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `list_faction_traders` | 派系商船 | 列出所有可虚空贸易的派系，包括好感度、可用商船类型、价格修正 |
+| `trade_execute` | 执行交易 | 派系级虚空交易 |
 
-### 其他 (10)
-| `take_screenshot` | 截取地图画面 |
-| `get_structure_layout` | 查看建筑内部布局 |
-| `get_construction_status` | 查看建造进度 |
-| `move_pawn` | 移动角色到指定坐标 |
-| `move_camera` | 移动视角 |
-| `get_open_dialogs` | 列出当前弹框 |
-| `select_dialog_option` | 选择弹框选项 |
-| `get_right_click_menu` | 生成右键菜单 |
-| `select_right_click` | 执行右键菜单选项 |
-| `submit_feedback` | 向开发者提交反馈 |
+### 搜索 (7)
 
-### 命令 (8)
-| `cancel_task` | 取消殖民者当前/排队任务 |
-| `cancel_build` | 取消蓝图/框架/标记 |
-| `designate_hunt` | 标记动物狩猎 |
-| `designate_slaughter` | 标记动物宰杀 |
-| `designate_tame` | 标记动物驯服 |
-| `forbid_item` | 禁止区域内物品 |
-| `allow_item` | 允许区域内物品 |
-| `claim_item` | 占有物品/建筑为玩家派系 |
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `search_map` | 搜索地图 | 在地图上搜索物品、生物、建筑 |
+| `find_pawn` | 搜索角色 | 按名称搜索地图上的殖民者、敌人、动物、访客、囚犯、奴隶等所有生物，返回位置和 ID |
+| `get_thing_def` | 物品定义 | 查询物品的 Def 元数据（defName、类别、属性、组件等），支持 thing_id 反查或 defName 直接查询 |
+| `get_thing_stats` | 物品属性详情 | 获取指定物品的完整属性面板（与游戏内 'i' 信息卡一致） |
+| `search_thing_def` | Wiki搜索 | Wiki 式搜索所有 ThingDef，按 label/defName/描述模糊匹配，支持类别、类型标记和建筑师分类过滤 |
+| `find_mineable` | 搜索矿物 | 扫描全图可挖掘矿脉 |
+| `list_doors` | 门清单 | 列出指定范围内所有门，含 ID、位置、状态和材质 |
 
-### 区域/设施 (9)
-| `set_bed_owner_type` | 设置床位类型（医疗/囚犯/殖民者） |
-| `set_prisoner_policy` | 设置囚犯政策 |
-| `set_temp_control` | 设置温度控制设备 |
-| `list_devices` | 列出/搜索地图设备和可用操作 |
-| `get_device_info` | 获取设备状态、组件和 UI/Gizmo 操作 ID |
-| `execute_device_action` | 按 action_id 执行设备 UI/Gizmo、安全 Action 或 adapter 操作 |
-| `manage_transporter_load` | 查看/清空/取消运输器装载 |
-| `list_base_templates` | 列出可用基地模板 |
-| `apply_base_template` | 应用基地模板到地图 |
+### 建筑布局 (2)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `get_structure_layout` | 建筑布局 | 获取地图建筑结构布局 |
+| `list_construction` | 建造进度 | 列出地图上未完成的建造：蓝图(等待送齐材料)、安装蓝图(等待搬运并安装已拆卸的建筑)与框架(建造中) |
+
+### 移动 (3)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `move_pawn` | 移动角色 | 批量命令殖民者移动到指定坐标 |
+| `move_camera` | 移动视角 | 移动游戏视角到指定地图坐标 |
+| `observe_area` | 观察标记 | 在地图上临时显示半透明覆盖层标记（自动过期） |
+
+### 弹框 (2)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `get_open_dialogs` | 弹框列表 | 列出当前游戏内打开的弹框/对话框/右键菜单的所有选项 |
+| `select_dialog_option` | 选择弹框 | 选择弹框中的指定选项 |
+
+### UI 检查与操作（DevTools 式） (3)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `ui_snapshot` | UI快照 | 获取游戏内 UI 的无障碍树快照（对齐 browser_snapshot）：按需捕获一帧，枚举当前窗口的控件与文本，每行「[ref] 角色 文字 [状态]」，缩进表达层级 |
+| `ui_click` | 点击UI控件 | 点击游戏界面上的按钮（对齐 DevTools/Playwright click：不依赖鼠标与窗口焦点） |
+| `ui_set_value` | 设置UI控件值 | 设置游戏界面控件的值（对齐 DevTools fill / Playwright fill：不模拟拖拽与击键），主菜单与存档中都可用：T=勾选框（bool，设定语义：值已符合时不触发点击，并在结果里注明未改动）、S=滑动条（数值，自动收敛进范围）、F=文本框（字符串，一次覆盖后窗口自行维持）、V=滚动区域（数值=纵向位置，或 [x,y]，或 {x,y}） |
+
+### 右键菜单 (2)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `get_right_click_menu` | 右键菜单 | 对指定物品/坐标生成右键菜单，列出该殖民者可执行的所有操作（如植入、应用蓝图、优先搬运等） |
+| `select_right_click` | 选择右键 | 选择并执行之前 get_right_click_menu 生成的右键菜单选项 |
+
+### 命令工具 (9)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `cancel_task` | 取消任务 | 取消殖民者的当前任务或排队任务 |
+| `cancel_build` | 取消建造 | 取消指定区域的建造蓝图、框架和各种标记（采矿/砍伐/收割/拆除等） |
+| `designate_hunt` | 狩猎标记 | 标记指定动物为狩猎目标（通过 ID） |
+| `designate_slaughter` | 宰杀标记 | 标记指定区域的已驯服动物进行宰杀 |
+| `designate_tame` | 驯服标记 | 标记指定区域的野生动物进行驯服 |
+| `forbid_item` | 禁止物品 | 禁止指定区域的物品，殖民者将不会搬运或使用它们 |
+| `allow_item` | 允许物品 | 允许指定区域的物品，殖民者可以搬运和使用 |
+| `claim_item` | 占有物品 | 占有指定区域的物品或建筑，将其归属为玩家派系 |
+| `allow_all_items` | 允许所有物品 | 允许地图上所有已被禁止的物品，让殖民者可以搬运和使用 |
+
+### 区域管理 (8)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `set_bed_owner_type` | 设置床位类型 | 设置床的归属类型（殖民者/俘虏/奴隶） |
+| `set_prisoner_policy` | 囚犯政策 | 设置囚犯政策 |
+| `set_temp_control` | 温度控制 | 设置温控设备（空调/加热器）的目标温度或开关电源 |
+| `list_devices` | 设备列表 | 列出/搜索地图上的设备，支持按关键字、defName、Comp、action_id 和 UI 命令过滤，返回设备 ID 与可用操作摘要 |
+| `get_device_info` | 设备信息 | 获取设备/设备组的状态、全部组件、当前 UI/Gizmo 命令和可执行 action_id |
+| `execute_device_action` | 设备操作 | 对设备/设备组执行 action_id |
+| `manage_transporter_load` | 运输器装载 | 管理运输器/运输舱装载 |
+| `toggle_door` | 切换门保持开启 | 切换门的保持开启状态（等效游戏内点击门的 Hold Open） |
+
+### 囚犯与信仰 (1)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `convert_ideo` | 转换信仰（抽奖） | 抽奖式意识形态转换 |
+
+### 任务 (2)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `list_quests` | 任务列表（分页） | 列出当前所有任务 |
+| `accept_quest` | 接受任务 | 接受指定任务 |
+
+### 基地模板 (2)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `list_base_templates` | 基地模板 | 列出所有可用的基地模板，供 AI 选择合适的模板来规划殖民地布局 |
+| `apply_base_template` | 应用模板 | 应用基地模板，根据模板名和中心点坐标返回所有房间和墙壁的精确坐标 |
+
+### 反馈 (1)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `submit_feedback` | 提交反馈 | 提交反馈、问题报告或功能需求 |
 
 ### 腐坏追踪 (2)
-| `check_deterioration` | 扫描检查物品腐坏/露天耐久 |
-| `get_deteriorating_items` | 腐坏/耐久降低物品清单 |
 
-### 其他 (3)
-| `regenerate_map` | 重新生成当前地图（需确认） |
-| `set_tool_result_suffix` | 设置工具结果后缀（一次性通知注入） |
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `check_deterioration` | 检查物品腐化 | 扫描地图检查物品腐坏和露天耐久降低，跨阈值(20%/50%/70%)时返回警告 |
+| `get_deteriorating_items` | 腐坏物品清单 | 返回前 10 个正在腐烂或露天掉耐久的物品，按危险程度降序排列 |
+
+### 地图 (1)
+
+| 工具 | 中文名 | 说明 |
+| --- | --- | --- |
+| `regenerate_map` | 重新生成地图 | 立即销毁并重新生成当前地图（开发者模式 RegenerateCurrentMap 调试动作） |
 
 ## 相关 Mod
 
-- [RimWorld Agent](https://steamcommunity.com/sharedfiles/filedetails/?id=3732261723) — AI 运行时，连接 Claude API 自主管理殖民地
-- [RimWorld Agent UI](https://steamcommunity.com/sharedfiles/filedetails/?id=3732261754) — 游戏内 AI 对话窗口
+- [RimWorld Agent](https://steamcommunity.com/sharedfiles/filedetails/?id=3737567709) — AI 运行时，连接 Claude API 自主管理殖民地
+- [RimWorld Agent UI](https://steamcommunity.com/sharedfiles/filedetails/?id=3737568694) — 游戏内 AI 对话窗口

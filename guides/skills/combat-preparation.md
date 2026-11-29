@@ -75,7 +75,7 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 ## 战斗速度
 - **战斗期间始终用 `advance_tick(speed=1)` 小步推进**（每步 600~1200 ticks），推进后立即 `find_enemies` + `get_colonists` 复查
 - 1 倍速有充足时间观察战场变化、调整站位、救治倒下的殖民者
-- 战斗完全结束后恢复 `advance_tick(ticks=30000)` 大步推进（speed 默认 4 倍速）
+- 战斗完全结束后恢复 `advance_tick(ticks=30000)` 大步推进（speed 默认为第 4 档 Ultrafast，名义 15 倍）
 
 ## 进阶战术
 

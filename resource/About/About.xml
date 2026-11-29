@@ -5,5 +5,5 @@
   <packageId>codexvn.rimworld.mcp</packageId>
   <description>MCP Server — 将 RimWorld 暴露为 100+ AI 工具。个人学习与技术探索项目，不保证稳定性和用户体验。</description>
   <supportedVersions><li>1.7</li></supportedVersions>
-  <modDependencies><li><packageId>brrainz.harmony</packageId><displayName>Harmony</displayName></li></modDependencies>
+  <modDependencies><li><packageId>brrainz.harmony</packageId><displayName>Harmony</displayName><steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl><downloadUrl>https://github.com/pardeike/HarmonyRimWorld/releases/latest</downloadUrl></li></modDependencies>
 </ModMetaData>

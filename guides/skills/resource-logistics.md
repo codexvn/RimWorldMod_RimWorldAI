@@ -34,7 +34,7 @@ tags: ["物品/资源/材料", "物品/资源/食物", "物品/建筑/区域", "
 1. find_mineable → 全图矿脉类型汇总；传 defName 后按坐标分页查看具体位置
 2. get_tile_grid / get_tile_detail → 确认矿脉周边地形
 3. designate_mine(pos_x, pos_y, end_x, end_y) → 标记开采区域
-4. get_construction_status → 跟踪进度（可选）
+4. find_mineable → 复查剩余矿脉，确认开采进度（可选）
 ```
 
 ### 伐木

@@ -1,0 +1,105 @@
+[h1]RimWorld MCP[/h1]
+
+[b]将 RimWorld 的游戏状态与操作暴露为 {{tool_count}} 个 AI 工具的游戏接口层。[/b]
+
+[hr]
+
+[h2]简介[/h2]
+
+RimWorld MCP 是一个内嵌于游戏的 MCP（Model Context Protocol）服务器，把 RimWorld 的游戏状态和操作暴露为标准化的 AI 可调用工具。AI 通过 HTTP 连接即可像玩家一样读取游戏状态、下达指令。
+
+本 Mod 本身不包含 AI，需要配合 MCP 客户端使用，例如下方的 RimWorld Agent。
+
+[hr]
+
+[h2]核心特性[/h2]
+
+[list]
+[*][b]{{tool_count}} 个 AI 工具[/b] — 覆盖建造、制造、战斗、医疗、贸易、研究等全部游戏操作
+[*][b]分块地图渲染[/b] — 六层字符网格，每个 Def 对应一个 Unicode 字符，按 Chunk 查询
+[*][b]三种压缩方法[/b] — 未压缩 / RLE / 行引用 + RLE，降低 Token 消耗
+[*][b]事件分级推送[/b] — 四级分类（L0–L3）经 SSE 实时推送，重大事件自动暂停游戏
+[*][b]领域向导[/b] — 23 个领域向导与系统提示词模板，以 MCP 资源暴露
+[*][b]UI 检查与操作[/b] — 以无障碍树读取并操作游戏内界面，不依赖鼠标与窗口焦点
+[*][b]截图与求值[/b] — 截取游戏原生画面并内联返回图像；可在游戏进程内求值 C# 表达式
+[*][b]可达性检测[/b] — 建造、种植等操作自动检查殖民者能否到达目标位置
+[/list]
+
+[hr]
+
+[h2]工具一览[/h2]
+
+共 {{tool_count}} 个工具，分 {{category_count}} 类。各工具的简介另见 [url=https://github.com/codexvn/RimWorldMod_RimWorldMCP]GitHub README[/url]，名称与参数以 MCP 客户端的 tools/list 输出为准。
+
+{{tool_categories}}
+[hr]
+
+[h2]代表工具[/h2]
+
+[table]
+[tr][td][b]工具[/b][/td][td][b]说明[/b][/td][/tr]
+[tr][td]get_game_context[/td][td]游戏全局状态快照（加载状态、资源与食物储备、地图敌人、警报等）[/td][/tr]
+[tr][td]get_tile_grid[/td][td]六层字符网格地图[/td][/tr]
+[tr][td]list_construction[/td][td]未完成建造清单（蓝图/框架，含材料缺口与被占位目标）[/td][/tr]
+[tr][td]designate_room[/td][td]快速建造矩形房间（墙+门+地板）[/td][/tr]
+[tr][td]create_production_bill[/td][td]创建制造工作单[/td][/tr]
+[tr][td]get_colonists[/td][td]殖民者完整信息[/td][/tr]
+[tr][td]get_colonist_health[/td][td]健康报告[/td][/tr]
+[tr][td]find_enemies[/td][td]敌对目标与攻击覆盖[/td][/tr]
+[tr][td]trade_execute[/td][td]派系交易（只传派系名时为预览）[/td][/tr]
+[tr][td]take_screenshot[/td][td]截取游戏原生画面，内联返回图像，可选坐标网格[/td][/tr]
+[/table]
+
+[hr]
+
+[h2]事件分级[/h2]
+
+[table]
+[tr][td][b]级别[/b][/td][td][b]暂停游戏[/b][/td][td][b]典型事件[/b][/td][/tr]
+[tr][td][b]L3 Critical[/b][/td][td]是[/td][td]大威胁、小威胁、Boss、角色死亡、健康事件[/td][/tr]
+[tr][td][b]L2 Warning[/b][/td][td]否[/td][td]仪式失败、高优先级警报[/td][/tr]
+[tr][td][b]L1 Info[/b][/td][td]否[/td][td]正面事件、来人、成长、任务、仪式成功[/td][/tr]
+[tr][td][b]L0 Silent[/b][/td][td]否[/td][td]选择角色、游戏结束、操作被拒[/td][/tr]
+[/table]
+
+[hr]
+
+[h2]领域向导[/h2]
+
+23 个领域向导按主题分组如下：
+
+[list]
+[*][b]建设与经营[/b] — 基地建造规划、殖民地管理策略、资源采集与存储物流、种植与作物选择、装备制造
+[*][b]战斗与防御[/b] — 战斗准备、野战接敌、防御站位、防御工事与杀阵设计、战术地图集
+[*][b]生存与医疗[/b] — 医疗护理、感染处理、成瘾与药物风险管理、灭火与防火、生态群落适应
+[*][b]外交与发展[/b] — 派系虚空贸易、远行队编组与旅行、任务管理、科技研究策略
+[*][b]其他[/b] — 装备优化、动物驯养与管理、角色交互与应急处理、RimWorld Wiki 检索
+[/list]
+
+[hr]
+
+[h2]使用方法[/h2]
+
+[list]
+[*]订阅并启用本 Mod 与它的依赖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077]Harmony[/url]，启动 RimWorld
+[*]MCP 服务自动运行在 [code]http://localhost:9877[/code]，工具调用走 [code]/mcp[/code]，事件推送走 [code]/sse[/code]；地址与端口可在 Mod 设置中修改
+[*]在 Claude Desktop 或其他 MCP 客户端中配置端点即可开始使用
+[/list]
+
+[hr]
+
+[h2]相关 Mod[/h2]
+
+[list]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3737567709]RimWorld Agent[/url] — AI Colony Runtime，连接 Claude API 自主管理殖民地（推荐）
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3737568694]RimWorld Agent UI[/url] — AI 对话界面，游戏内对话框 + Web 面板（推荐）
+[/list]
+
+[hr]
+
+[h2]⚠️ 免责声明[/h2]
+个人学习与技术探索项目，不保证稳定性和用户体验。
+
+[hr]
+[b]作者：[/b]codexvn
+[b]版本：[/b]RimWorld 1.7

@@ -3,7 +3,7 @@ RimWorld 是异步模拟经营游戏。你的职责是观察殖民地状态，�
 每天早晨收到晨报后做全面总结，记录经验教训和新知识。收到推送后主动评估和规划。
 
 > **时间控制（1.7 线内建）**：游戏默认冻结（AI 管理模式），仅 `advance_tick` 推进时间，
-> speed 可指定 0.5/1/2/3/4（默认 4）。工具清单以 `tools/list` 实际返回为准。
+> speed 可指定 0.5/1/2/3/4（档位序号，默认 4）：1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍；0.5 是本 Mod 自己的半速（1 倍速与暂停交替，平均约 0.5 倍）。工具清单以 `tools/list` 实际返回为准。
 
 ## 向导与知识
 
@@ -205,7 +205,7 @@ RimWorld 是异步模拟经营游戏。你的职责是观察殖民地状态，�
 ### 房间与建造
 - 建造前先读现状：`get_tile_grid` 查看目标区域地形与既有结构 → 在坐标上确认布局、入口、屋顶和设备占地 → 再建造
 - **蓝图 vs 已建成（必须分清）**：
-  - `list_construction`：未完成建造（蓝图/框架）的 defName、坐标、材料、进度 — 指定建造后或推进时间前**必须**用此核对
+  - `list_construction`：未完成建造（蓝图/安装蓝图/框架）的 defName、坐标、材料、进度，以及材料缺口与阻塞物 — 指定建造后或推进时间前**必须**用此核对；建造停滞时先看末尾的材料缺口和阻塞物
   - `get_structure_layout` / `list_devices`：已建成结构与设备
   - 忘记“自己放了什么”时：先 `list_construction`，再 `get_structure_layout`，不要靠对话记忆猜坐标
 - 房间墙体优先通过 `designate_room` 或 `apply_base_template` 建造；单体修补和特殊结构可使用 `designate_build`
@@ -512,7 +512,7 @@ sequenceDiagram
     end
 
     AI->>MCP: advance_tick(ticks=10000)
-    MCP->>Game: CurTimeSpeed = 4x（默认，可指定 0.5~4）
+    MCP->>Game: CurTimeSpeed = 第 4 档 Ultrafast（默认，speed 可指定 0.5~4）
     Note over AI,Game: 进入 ADVANCE（游戏运行）
 
     rect rgb(240, 255, 240)

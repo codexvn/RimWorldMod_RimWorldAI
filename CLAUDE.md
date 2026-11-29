@@ -196,6 +196,8 @@ MCP 服务生命周期由 `McpServiceManager` 全局单例管理：主菜单 UI 
 | `Hook_Combat.cs` | Harmony/ | `BattleLog.Add` + `Pawn.PostApplyDamage` 双拦截 → 详细战斗事件 + 伤害数字桥接 → `game/combat` 频道 |
 | `Hook_Notification.cs` | Harmony/ | `LetterStack.ReceiveLetter` + `Messages.Message` + `Alert` 拦截；**兼 MCP 启动入口**（`UIRoot_Entry.Init` Postfix） |
 | `Hook_LogFlush.cs` | Harmony/ | 每帧 `McpLog.Flush()` |
+| `Hook_MainMenuDispatch.cs` | Harmony/ | 游戏不在游玩场景（主菜单）时，每帧消费主线程命令队列 `McpCommandQueue.ProcessPending(mainMenuConsumer: true)`。游玩场景由 `GameComponent_McpServer` 消费，但它是存档级对象，主菜单下不存在；没有这个 Hook，标了 `IAvailableInMainMenu` 的工具在主菜单下派发的命令无人执行。主菜单消费者只执行入队时放行过的命令（`McpCommand.AllowedInMainMenu`），游玩期间入队、残留到场景切换后的普通命令当场以异常结算，不在主菜单环境执行、也不留到下一次游玩迟到执行 |
+| `Hook_UiCapture.cs` | Harmony/ | UI 控件帧捕获与返回值覆盖：收口点挂 UnityStubs GUI（ButtonImpl/Toggle/Slider/TextFieldImpl/BeginScrollViewImpl/Label/EndScrollView）+ Widgets 层（ButtonTextWorker 按钮文字 / ButtonInvisible 时序配对 / HorizontalSlider 与 Checkbox 原版自绘控件 / CheckboxLabeled 带标签勾选框——它不经过 Checkbox，按钮是 ButtonInvisibleDraggable / ButtonInvisibleDraggable 可拖拽控件的共同底座——它不调用 GUI.Button 而是直接读鼠标状态，挂在 GUI.Button 链上的收口点对它不可见，须单独登记 / ToggleInvisibleDraggable 勾选框的设定点 / Listing_Standard.SliderLabeled 滑动条标签 / TooltipHandler.TipRegion 悬停说明）+ `GUI.ProcessPendingWindows` 帧完成信号（窗口体延迟绘制，在其后缀里结算；各收口点只在重绘遍登记，捕获与核对也只认重绘遍——界面代码在布局等非重绘遍里同样会执行，在那里结算会得到半截快照）+ `Root.OnGUI` 前缀与后缀（前缀在遍开始时记下本遍是不是重绘遍——界面代码在遍中途调用 Event.current.Use() 会改掉事件类型，结算时不能再读；后缀是屏幕部分画完的信号，与帧完成信号配合识别窗口绘制中断）+ `PrefsData.Apply` postfix 强制 runInBackground（防读档重置），服务于 ui_snapshot / ui_click / ui_set_value。空闲帧各收口点只做一次布尔判断。20 处登记逐处隔离异常：找不到目标方法或 Harmony 绑定失败只记原因、不影响其余补丁，登记结束时把失败清单汇总成一条错误日志，并把界面遍开始的信号、帧完成信号、勾选框设定点这三处关键补丁的登记结果回报给引擎 |
 
 ### 事件分级
 
@@ -206,7 +208,7 @@ MCP 服务生命周期由 `McpServiceManager` 全局单例管理：主菜单 UI 
 | **L1 Info** | ✅ | ✅ 计数 | ❌ | 正面、事件、来人、成长、任务、仪式成功 | 正面、事件、完成、状态解除 | - |
 | **L0 Silent** | ✅ | ✅ | ❌ | 选择角色、游戏结束、捆绑 | 拒绝、SilentInput | - |
 
-> 所有级别均通过 SSE 推送给客户端。**双工机制**：客户端调用 `set_tool_result_suffix` 设置一次性后缀，MCP Server 在下次工具结果末尾自动追加并清空。详见 `design/tool-result-suffix.md`。
+> 所有级别均通过 SSE 推送给客户端。
 
 ### 战斗日志
 
@@ -244,6 +246,8 @@ JobQueueHelper.TryTake(pawn, job, QueueMode.Front);
 ```
 
 **禁止**直接调用 `pawn.jobs.TryTakeOrderedJob`。
+
+给殖民者下指令的工具，在查出执行者之后、产生任何副作用之前，先用 `JobQueueHelper.IncapableReason(pawn)` 拒绝倒地或濒死休眠的执行者。游戏的右键菜单对这两种状态一律拒绝，而 `TryTakeOrderedJob` 与征召开关都不检查，不拒绝的话工具会回报「已发送」，指令实际不生效。
 
 ## 建筑师菜单（Architect）与 Designator 复用
 
@@ -297,9 +301,20 @@ foreach (var cell in area)
 
 未覆盖的设计器（`Designator_SmoothSurface`、`Designator_MineVein` 等）可按需新增，一行实例化。
 
-## 截图（本地临时目录）
+## 截图（原生画面与坐标网格）
 
-`take_screenshot` 经游戏原生机（`ScreenshotTaker.TakeNonSteamShot`）在帧末生成 PNG，随后自动搬移到本机临时目录 `%TEMP%\RimWorldMCP\`，工具返回目标文件的绝对路径，Agent 直接按路径读取。可选 `file_name` 参数（净化非法字符后拼入文件名）；目录内 `mcp_*.png` 超过 48 小时自动清理。
+`take_screenshot` 截取游戏原生画面：不开启截图模式，窗口、选中框、Gizmo、区域覆盖层照常入图。截帧经游戏原生机（`ScreenshotTaker.TakeNonSteamShot`）在帧末生成 PNG，随后搬移到本机临时目录 `%TEMP%\RimWorldMCP\`。截帧要等引擎渲染下一帧，而引擎在窗口不呈现画面时（显示器关闭、会话被锁定、窗口最小化）不渲染，所以每次请求截帧后都紧接着请求一次重绘：经反射取到引擎窗口对象（`Tools/EngineWindow.cs`）并调用它的 `RequestRedraw`。窗口正常显示时这个请求不产生任何效果。工具有两种用法：
+
+- 不传坐标：截取当前视野，镜头不动；镜头正在平移时，等平移动画结束后再截。等待按真实时间计，最多 2 秒，超时则不画网格并在结果里说明。
+- 传 `pos_x/end_x`（可选 `pos_y/end_y`）：镜头移到该范围取景（四周各留 4 格），截完复原。缩放值与可见范围的关系由引擎决定，取景时用两个采样点反求缩放值。取景期间让进行中的平移动画在下一帧收尾，用的是游戏自带的 `CameraPanner.JumpOnNextUpdate`，这样它的完成回调仍会触发；直接清掉动画状态会让引力飞船的起降过场卡住。同时清零惯性速度，并通过 `CameraHelper.CameraHold` 暂停自动跟踪，保证截帧那一刻相机静止。
+
+两种用法都先等镜头震动结束再取景。画面带震动偏移时（游玩中且未暂停；引力飞船的过场期间即使暂停也照样震动），震动幅度大于零就等，按真实时间计最多 1 秒，等不到再截，并在结果里以「注意：」说明。暂停时偏移恒为零，不用等。
+
+结果内联返回长边不超过 1568px 的 JPEG（`image` 内容块），文本块返回 PNG 的绝对路径与可见范围。文件名形如 `mcp_年月日_时分秒_毫秒.png`，精确到毫秒，同一秒内的两次截图不会互相覆盖。磁盘上的 PNG 与内联图是同一张，都已缩放并标注。
+
+**坐标网格**（`grid=false` 关闭）：先缩放再画线，线位取自引擎自己的投影换算（`Find.Camera.WorldToScreenPoint` 采样，封装在 `ViewMapping`），因此线精确压在真实的地图坐标边界上。chunk 边界画粗线并标注坐标与 chunk 编号，chunk 四等分线画细线，每格像素数不少于 12 时每格画细线；线和标签避开窗口栈中各窗口的矩形。可选 `file_name` 参数（净化非法字符后拼入文件名）；临时目录内 `mcp_*.png` 超过 48 小时自动清理，不按文件名格式再筛。游戏自己的截图目录里，某次截图中途失败留下的截图会在下一次截图生成结果后被清理，流程失败 30 秒后也会在后台清理一次；只认本工具现在的文件名格式（`mcp_年月日_时分秒_毫秒.png`，可带 `file_name` 后缀），只删停留超过 10 秒的文件，避免误删另一个正在进行的截图。旧版本工具留下的截图和玩家自己的截图不受影响。
+
+**如实报告**：参数存在但类型或取值不合法时直接报错，不当作没传——坐标不是整数、`file_name` 不是字符串、`grid` 不是布尔值、范围首尾颠倒都算。读不到相机的运动状态时，按范围取景的截图失败并说明原因，截当前视野时不画网格。相机停不下来、等待镜头震动结束超时、取景未在限定帧数内到位、缩放已到上下限仍覆盖不了请求范围、镜头未能复原到截图前的位置，这几种情况都在结果文本里以「注意：」开头写明。等截图文件超时、而引擎窗口当时不呈现画面时，报错里说明「游戏窗口当前不渲染画面（显示器关闭、会话被锁定或窗口最小化）」。
 
 ## 部署
 
@@ -315,51 +330,37 @@ mklink /D F:\SteamLibrary\steamapps\common\RimWorld\Mods\RimWorldMCP F:\RiderPro
 
 游戏启动后，MCP 服务自动运行在 `http://localhost:9877`。
 
-## 工具测试流程（mcp_call.py）
+**构建与部署解耦**：`dotnet build` 只写 `publish/.stage/`，随后 `python scripts/deploy_mod.py` 部署到正式目录——游戏运行中也能执行（被锁 DLL 改名挪走换新，进程不受影响，旧文件以 `.locked-<时间戳>` 留名、24 小时后自动清理）。**重启游戏才会加载新版本**。
 
-日常测试 MCP 工具用 `scripts/mcp_call.py`（仅 Python 标准库），前提是游戏已启动且 mod 已启用。
+## 工具测试与调试
 
-```bash
-# 调用工具（第二个参数是 JSON 参数，可省略）
-python scripts/mcp_call.py check_map_loaded
-python scripts/mcp_call.py search_map '{"defName":"Steel","page_size":3}'
-python scripts/mcp_call.py take_screenshot '{"pos_x":100,"end_x":140}'
+测试 MCP 工具的前提是游戏已启动且 mod 已启用，调用走 MCP host（Claude Code / MCPJungle 网关直连 `localhost:19877`）。
 
-# 列出全部工具
-python scripts/mcp_call.py --list
-
-# 指定端口（默认 19877，与当前 Mod 设置一致；默认端口 9877 时用 --url 切换）
-python scripts/mcp_call.py --url http://localhost:9877 get_game_speed
-```
-
-输出格式：`[OK 18ms] 结果文本...`，工具级错误显示 `[ERROR ...]`。
-
-要点：
-
-- 会话 ID 缓存在 `%TEMP%/rimworld_mcp_test_session.txt`，失效自动重建，无需手动管理。
-- **构建与部署解耦**：`dotnet build` 只写 `publish/.stage/`，随后 `python scripts/deploy_mod.py` 部署到正式目录——游戏运行中也能执行（被锁 DLL 改名挪走换新，进程不受影响，旧文件以 `.locked-<时间戳>` 留名、24 小时后自动清理）。**重启游戏才会加载新版本**。
 - 网格类工具（terrain_grid / get_tile_grid / list_chunks）的参数取决于 Mod 设置的「网格查询模式」：Chunk 模式传 `chunk_id`，坐标模式传 `pos_x/pos_y/end_x/end_y`。
 - 协议层调试或 schema 合规检查用官方 Inspector 的 CLI 模式：
   `npx @modelcontextprotocol/inspector --cli http://localhost:19877/mcp --transport http --method tools/list`
+- 本机全局安装的 `mcp-inspector` 直接对游戏发起调用，输出为 JSON：
+  `mcp-inspector --cli http://localhost:19877/mcp --method tools/call --tool-name <工具名> --tool-arg <参数>=<值>`
+  网关注册表里的工具描述是注册时的快照，判断游戏实际加载的版本要以这里的实时清单为准。
 
 ## Tool 清单（含 I18N 中文名）
 
 中文名称参见 `resource/Languages/ChineseSimplified/Keyed/RimWorldMCP_Tools.xml`。以下为主要分类概览（完整清单见 `ToolRegistry` 反射注册的全部 `ITool` 实现）。
 
 ### 通用查询
-`get_game_context`（全局状态快照）、`get_session_id`/`set_session_id`、`get_resources`、`check_colony`、`get_work_todos`、`toggle_pause`、`advance_tick`、`get_mcp_latency`、`check_map_loaded`、`get_game_speed`、`eval`（游戏进程内求值 C# 表达式，DynamicExpresso 反射探查，可用 Find/Current/Prefs/Defs 静态入口访问任意游戏 API，探查新接口首选）
+`get_game_context`（全局状态快照，含游戏/地图加载状态与地图敌人汇总）、`get_session_id`/`set_session_id`、`get_resources`、`check_colony`、`get_work_todos`、`toggle_pause`、`advance_tick`、`get_mcp_latency`、`get_game_speed`、`get_notifications`（未关闭的信件与活跃警报）、`dismiss_notification`（按 letter_id 或类型批量关闭信件）、`restart_game`（开发者快速测试重开新局，新局就绪后保持暂停，不可逆，需 i_know_danger 确认）、`eval`（游戏进程内求值 C# 表达式，DynamicExpresso 反射探查，可用 Find/Current/Prefs/Defs 静态入口访问任意游戏 API；类型按简单名称引用，常用 .NET 类型已注册；`Defs.GetMember`/`Defs.SetMember`/`Defs.Invoke` 可读写并调用非公开成员，target 传 `System.Type` 时操作静态成员；探查新接口首选）、`list_saves`（分页列出本机可加载的存档）、`load_game`（加载指定存档并等到加载完成，读档后保持暂停；走游戏自己的读档入口，主菜单下可用，在存档中调用需要 `i_know_danger` 确认）、`restart_process`（重启整个游戏进程并回到主菜单，用于让重新部署的 DLL 生效；走游戏自带的 `RestartManager`，主菜单下可用；在存档中调用需 `i_know_danger` 确认，重启后 MCP 连接断开需重连）
 
 ### 网格查询
-`get_tile_detail`、`get_tile_grid`、`fertility_grid`、`terrain_grid`、`temperature_grid`、`pollution_grid`
+`get_tile_detail`、`get_tile_grid`、`fertility_grid`、`terrain_grid`、`temperature_grid`、`pollution_grid`、`list_chunks`（列出矩形范围覆盖的 chunk 编号）
 
 ### 制造
-`list_recipes`、`create_production_bill`、`get_bills`、`manage_bill`
+`list_recipes`、`create_production_bill`、`get_bills`、`manage_bill`、`list_craftable_gear`（分页列出当前可制造的武器与衣物配方，含材料与属性对比）
 
 ### 建造
 `designate_build`（单格+旋转）、`designate_build_area`（范围批量，shape 复用官方 DrawStyle 六种形状）、`designate_room`、`uninstall_building`、`install_minified_thing`
 
 ### 标记
-`designate_mine`、`designate_plants_cut`、`designate_harvest`、`designate_deconstruct`、`designate_clear_plants`（以上五个均支持官方 shape 参数）
+`designate_mine`、`designate_plants_cut`、`designate_harvest`、`designate_deconstruct`、`designate_clear_plants`（以上五个均支持官方 shape 参数）、`designate_remove_floor`（拆除可拆卸地板）
 
 ### 形状（官方 DrawStyle 复用）
 
@@ -370,13 +371,13 @@ python scripts/mcp_call.py --url http://localhost:9877 get_game_speed
 `guides/` 目录（随 mod 发布到 `1.7/Assemblies/Guides/`）承载领域知识与提示词模板：`guides/skills/*.md`（23 个领域向导：建造/战斗/医疗/贸易等）与 `guides/prompt.md`（系统提示词模板）。运行期由 `ToolRegistry.LoadGuideResources()` 扫描并以 MCP 标准资源暴露（`resources/list` / `resources/read`，URI 形如 `guide://skills/base-building`），任何 MCP 客户端可直接发现与读取。
 
 ### 存储/种植
-`create_stockpile`、`create_growing_zone`、`set_grower_plant`、`manage_stockpile_filter`、`delete_zone`、`expand_zone`
+`create_stockpile`、`create_growing_zone`、`set_grower_plant`、`manage_stockpile_filter`、`query_stockpile_filter`（以树形查看储藏区筛选规则）、`check_stockpile_for`（查某物品符合哪些储藏区）、`delete_zone`、`expand_zone`
 
 ### 装备管理
 `find_equipment`、`get_recommended_apparel`、`get_recommended_weapon`
 
 ### 截图
-`take_screenshot`（本地临时目录，返回绝对路径）
+`take_screenshot`（原生画面，内联返回图像，可选叠加与地图坐标边界对齐的网格）
 
 ### 研究
 `list_research_projects`、`get_research_progress`、`set_research_project`、`stop_research`、`get_research_speed`
@@ -397,16 +398,19 @@ python scripts/mcp_call.py --url http://localhost:9877 get_game_speed
 `list_faction_traders`、`trade_execute`
 
 ### 搜索
-`search_map`、`find_pawn`、`get_thing_def`、`search_thing_def`
+`search_map`、`find_pawn`、`get_thing_def`、`get_thing_stats`（物品完整属性面板，等同游戏内信息卡）、`search_thing_def`、`find_mineable`（全图可挖掘矿脉汇总，可按 defName 分页查看坐标）、`list_doors`（列出范围内的门，含 ID、位置、开闭与保持开启状态）
 
 ### 建筑布局
-`get_structure_layout`、`get_construction_status`
+`get_structure_layout`、`list_construction`（未完成建造清单：蓝图/安装蓝图/框架，含按材料汇总的材料缺口与阻塞物）
 
 ### 移动
-`move_pawn`、`move_camera`
+`move_pawn`、`move_camera`、`observe_area`（在地图上临时显示彩色覆盖层标记，自动过期）
 
 ### 弹框
 `get_open_dialogs`、`select_dialog_option`
+
+### UI 检查与操作（DevTools 式）
+`ui_snapshot`（按需捕获一帧，输出对齐 `browser_snapshot` 的无障碍树：每行「`[cN@M]` 角色 文字 [状态]」，缩进表达层级——窗口里的控件比窗口标题深一级，嵌套在另一个滚动区里的滚动区再深一级（滚动区里的普通控件不额外缩进）；角色 B/T/S/F/V/L，L 为文本内容；图标按钮的悬停说明以「提示:」行给出完整原文。默认不输出坐标（`include_rects=true` 才带，点击与设值靠 ref），滚动区只给「无滚动/位于顶部/中部/位于底部」状态词；`window_index` 只看指定窗口，可与 `include_screen` 同用（该窗口再加屏幕区域），参数存在但类型不对时直接报错。空文字控件的文字按可靠性分三级取得：调用点直取（`Widgets.ButtonTextWorker` 的 label、`Listing_Standard.SliderLabeled` 的 label）→ 绘制时序配对（`Widgets.ButtonInvisible` 型按钮，先标签后按钮取前一项同矩形标签，先按钮后标签取紧邻的下一项）→ 几何兜底（仅按钮与勾选框，取中心点落在控件内的标签；滚动区与时序型按钮不参与）。悬停说明来自 `TooltipHandler.TipRegion` 前缀（先于原方法执行，不依赖鼠标位置），快照期按矩形挂到控件；用取值委托给出的说明（`text` 为 null 或空白）在捕获时求值，同一次捕获里取值失败只报告一次、不再重复调用该委托，下一次捕获会重新尝试。成稿的那一遍里若有界面代码调用 Event.current.Use()，排在它后面的控件没有录入，快照标题之后以「注意：」行写明可能缺了一部分。超内联上限（28000 字符）时完整快照写入 `%TEMP%\RimWorldMCP\ui_snapshot_c<captureId>.txt`（每个快照独立文件，同时刷新 `ui_snapshot_latest.txt`；带编号的历史快照超过 48 小时自动清理，`ui_snapshot_latest.txt` 不清理）并返回路径与逐窗口统计）、`ui_click`（Harmony 覆盖控件返回值触发按钮，`ref` 来自快照原样复制）、`ui_set_value`（勾选框/滑动条/文本框/滚动位置设值，`refs` 支持同值批量）。两个操作工具结束后回读**仅受影响窗口**（目标所在的窗口与操作后新打开的窗口）的最新状态，常驻后台窗口不重复输出；回读不输出悬停说明行，只把新出现的说明列成一行。操作工具的控件引用（参数 `ref`，`ui_set_value` 另有 `refs` 批量）写作 `c序号@代次`，从快照原样复制：代次只在界面结构变化时递增，旧代次的 ref 立即报「已过期，请重新调用 ui_snapshot」，不按最新快照去猜；通过代次检查后引擎先录一遍界面核对目标身份（同窗口实例、角色、矩形、文字，同窗口同角色同矩形的一组控件还要求同组序次一致——按行 BeginGroup 布局的窗口里多行控件矩形相同，核对与触发都数到同组第 N 个才命中），核对不过同样报已过期且不触发。设值是设定语义：控件已是目标值时不触发，结果注明「原本就是目标值，未做改动」。组成：`Mcp/UiCaptureEngine.cs`（会话状态机）、`UiCaptureFrame.cs`（单遍录制现场）、`UiOverrideMatcher.cs`（核对与触发匹配）、`UiSnapshotFormatter.cs`（快照文本的纯函数）、`UiCaptureModel.cs`（数据类型）、`Tools/UiInteraction.cs`（两个操作工具共用的流程），设计见 `design/ui-inspection-tools.md`。零输入注入依赖，游戏后台运行可用（runInBackground 由 Hook 防读档重置）；存档中操作前置约束为暂停（未暂停自动暂停兜底），主菜单下没有时钟、不做暂停。屏幕区域控件（主菜单按钮、主标签栏、警报条）在主菜单下可以被点击，存档中仅枚举、不可操作。操作前的自动暂停在读回实际状态之后才写回执：读档或开局后约 0.5 秒的淡入期间游戏会静默拒绝暂停，这时结果与日志写明「自动暂停未生效」；引擎忙、超时、帧结算异常三种早退结果保留已生效的目标与自动暂停说明。收口点登记不全时（界面遍开始与帧完成两个必需信号除外），快照标题之后以「注意：」行披露缺失的目标方法与已登记数量。
 
 ### 右键菜单
 `get_right_click_menu`、`select_right_click`
@@ -415,7 +419,13 @@ python scripts/mcp_call.py --url http://localhost:9877 get_game_speed
 `cancel_task`、`cancel_build`、`designate_hunt`、`designate_slaughter`、`designate_tame`、`forbid_item`、`allow_item`、`claim_item`、`allow_all_items`
 
 ### 区域管理
-`set_bed_owner_type`、`set_prisoner_policy`、`set_temp_control`、`list_devices`、`get_device_info`、`execute_device_action`、`manage_transporter_load`
+`set_bed_owner_type`、`set_prisoner_policy`、`set_temp_control`、`list_devices`、`get_device_info`、`execute_device_action`、`manage_transporter_load`、`toggle_door`（切换门的保持开启状态）
+
+### 囚犯与信仰
+`convert_ideo`（抽奖式意识形态转换，按社交与魅力值决定成功率）
+
+### 任务
+`list_quests`（分页列出任务，可按状态过滤）、`accept_quest`（接受指定任务）
 
 ### 基地模板
 `list_base_templates`、`apply_base_template`
@@ -483,6 +493,7 @@ python scripts/mcp_call.py --url http://localhost:9877 get_game_speed
 - 写操作必须通过 `McpCommandQueue` 调度到主线程
 - `dotnet build` → `publish/RimWorldMCP/1.7/Assemblies/RimWorldMCP.dll`
 - **坐标陷阱**：`IntVec3(x,y,z)` 中 `y` 是海拔，`z` 是网格垂直轴。MCP 用户的 `pos_y` 必须映射到 `IntVec3.z`，写 `new IntVec3(x, posY, 0)` 是 bug
+- **相机缩放不是可见半高**：运行中的 1.7 里 `CameraDriver.RootSize` 只是缩放参数，反编译源码中 `orthographicSize = RootSize` 的写法已与游戏不符（源码子模块可能落后于游戏版本）。把地图坐标换算成像素一律采样 `Find.Camera.WorldToScreenPoint`；需要按可见范围反求缩放值时没有现成接口，只能设一个值、下一帧采样、再修正
 - **HttpListener 陷阱**：`StartAsync` 中 `HttpListener.Start()` 可能抛 `HttpListenerException`（端口占用/权限不足），需提供中文诊断；`_transport` 要在 `StartAsync` 成功后才赋值；RimWorld 返回主菜单会导致 Game 对象被 Dispose 但 GameComponent 不通知，需静态字段跨实例清理
 
 ### I18N / 简体中文翻译
@@ -513,9 +524,23 @@ python scripts/mcp_call.py --url http://localhost:9877 get_game_speed
 
 **5. 关注 LLM 缓存命中率**
 
-- **List 工具必须分页**：数据量可能超过 20 条的工具，提供 `page`/`page_size` 参数，默认每页 10
+- **List 工具必须分页**：数据量可能超过 20 条的工具，提供 `page`/`page_size` 参数，默认每页 10。`ui_snapshot` 是例外：它必须一次给出整帧的控件清单，控件引用只在同一份快照内有效，所以不分页；界面超大超出内联上限时完整快照落盘并返回路径
 - **精简输出格式**：用表格而非段落，只输出 AI 决策必需的信息
 - **查询类工具设计为「按需获取」**：摘要列表 + 按 ID 查询详情
+
+**6. 只读工具必须实现 IReadOnlyTool**
+
+只读标注以工具自己声明的 `IReadOnlyTool` 为准，不按名称前缀推断——名称像查询的工具也可能改动状态（如 `eval`）。判定标准是对游戏状态没有改动：写入缓存、冷却时间等 Mod 自身的内部状态，以及经 SSE 推送通知，都算只读；替换玩家当前选择、改动殖民者或任务、写游戏的静态字段，都不算只读。名字是动作、实现恰好无副作用的工具（如 `apply_base_template`）不标只读。只读工具在 tools/list 里显式输出 `readOnlyHint=true` 与 `destructiveHint=false`（协议默认 `destructiveHint` 为 true，不显式置 false 会被严格客户端当成破坏性操作）；非只读工具不输出标注，各 hint 走协议默认值。
+
+**7. 主菜单下可用的工具必须实现 IAvailableInMainMenu**
+
+游戏停在主菜单时没有存档，`McpCommandQueue.DispatchAsync` 默认直接失败，让依赖存档的工具立即报「游戏未启动」，而不是空等到超时。工具若确实能在没有存档时工作，实现 `IAvailableInMainMenu`：`ToolRegistry` 会在执行它时打开一个放行作用域，它内部发起的调度在主菜单下照常入队，由 `Hook_MainMenuDispatch` 消费。
+
+判定标准是「不读存档里的对象」，不是「不写地图」。只应标给三类：操作界面（`ui_snapshot`、`ui_click`、`ui_set_value`，主菜单的界面同样在绘制）、本身就是为了加载存档的工具（`load_game`）。`INoMapRequired` 只免除地图检查，不免除这项调度检查，两者常同时标但不互相替代。依赖存档的工具（包括 `restart_game`、`eval`）不要标：它们在主菜单下读到的只会是空对象。
+
+**8. 交给模型的文本不带富文本标记**
+
+带品质的物品名称和信件、日志的文字自带富文本标记，原样输出会让模型读到一堆标记。`ToolRegistry` 在把结果文本交给客户端的唯一出口处统一去掉这些标记（`Helpers/PlainTextHelper.cs`），只处理文本内容块，图像不经过这一步，所以工具里直接输出游戏文本即可，不必各自处理。去掉的只有引擎当成格式解析的标签（`color`、`b`、`i`、`size`）和信件、日志里的名字标签，其余尖括号原样保留。不要调用游戏的 `ColoredText.StripTags`：它会把任意一对尖括号连同中间的文字一起删掉，例如「血量 < 50% 且温度 > 0」会被删成「血量 0」。只有输出本身就是代码、标记文本或任意原值的工具才声明 `IRawTextTool` 豁免，目前只有 `eval`。
 
 ## 开发规范
 
@@ -539,7 +564,9 @@ python scripts/mcp_call.py --url http://localhost:9877 get_game_speed
 | `design/tool-system.md` | Tool 系统 |
 | `design/event-system.md` | 事件系统 |
 | `design/chunk-compression.md` | Chunk 压缩 |
+| `design/ui-inspection-tools.md` | 游戏内 UI 检查与操作工具（DevTools 式） |
 | `design/mcp-server-integration.md` | MCP Server 集成 |
+| `design/workshop-description-update.md` | 创意工坊简介的生成与推送 |
 | `design/token-budget-system.md` | Token 预算（历史设计，记录端实现在主线 Agent） |
 | `docs/plans/acp-agent-refactor.md` | ACP 迁移与 Agent 架构重构（历史设计，Agent 已移至主线） |
 | `docs/plans/acp-session-config-and-chat-ui.md` | ACP 配置级联与游戏内聊天 UI 优化计划（历史设计，Agent 已移至主线） |
