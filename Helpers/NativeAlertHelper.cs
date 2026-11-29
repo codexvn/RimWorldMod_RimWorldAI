@@ -123,6 +123,30 @@ namespace RimWorldMCP.Helpers
 
         // ========== 共享工具方法 ==========
 
+        /// <summary>每名殖民者每天的食物需要（营养单位）。储备天数的估算统一用这个理论值，不随体型与饥饿率浮动。</summary>
+        public const float NutritionPerColonistPerDay = 1.6f;
+
+        /// <summary>殖民者能当食物吃下的物品：提供营养、人体可食，且不是树生食物。药物等可吞服但没有营养的物品不算。</summary>
+        private static bool IsColonistFood(ThingDef def)
+        {
+            return def.IsNutritionGivingIngestible && def.ingestible?.HumanEdible == true
+                && (def.ingestible?.foodType & FoodTypeFlags.Tree) == 0;
+        }
+
+        /// <summary>地图库存中殖民者可食食物的总件数（按物品件数计，不按营养折算）</summary>
+        public static int CountColonistFoodPortions(Map map)
+        {
+            var resources = map?.resourceCounter?.AllCountedAmounts;
+            if (resources == null) return 0;
+
+            int portions = 0;
+            foreach (var kv in resources)
+            {
+                if (IsColonistFood(kv.Key)) portions += kv.Value;
+            }
+            return portions;
+        }
+
         public static int CalcFoodDays(Map map, int colonistCount)
         {
             if (colonistCount <= 0) return 999;
@@ -132,13 +156,37 @@ namespace RimWorldMCP.Helpers
             foreach (var kv in resources)
             {
                 var def = kv.Key;
-                if (def.IsNutritionGivingIngestible && def.ingestible?.HumanEdible == true
-                    && (def.ingestible?.foodType & FoodTypeFlags.Tree) == 0)
+                if (IsColonistFood(def))
                 {
                     total += kv.Value * (def.ingestible?.CachedNutrition ?? 0f);
                 }
             }
-            return (int)(total / (colonistCount * 1.6f));
+            return (int)(total / (colonistCount * NutritionPerColonistPerDay));
+        }
+
+        /// <summary>
+        /// 食物储备行后面的补充说明：资源计数器漏掉的、以及殖民者取用不了的可食食物（按物品件数计）。
+        /// 资源计数器只统计储藏区（储存区、货架等存放位置）里的物品，留在外面的食物不计入储备；被禁止的食物要先解除禁止。
+        /// 两个数量是两个有交集的集合：地上的食物可能同时被禁止，储藏区里被禁止的食物只计入「被禁止」、不在「未计入」里。
+        /// 没有这类食物时返回空串。
+        /// </summary>
+        public static string BuildColonistFoodNote(Map map)
+        {
+            if (map?.listerThings == null) return "";
+
+            int outsideStorage = 0, forbidden = 0;
+            foreach (var thing in map.listerThings.AllThings)
+            {
+                // 与资源计数器同口径：只看新鲜、不在迷雾里的物品
+                if (!thing.Spawned || !IsColonistFood(thing.def) || thing.IsNotFresh() || thing.Position.Fogged(map)) continue;
+                if (thing.GetSlotGroup() == null) outsideStorage += thing.stackCount;
+                if (thing.IsForbidden(Faction.OfPlayer)) forbidden += thing.stackCount;
+            }
+
+            var parts = new List<string>();
+            if (outsideStorage > 0) parts.Add($"地图上另有 {outsideStorage} 份未计入（不在储藏区）");
+            if (forbidden > 0) parts.Add($"被禁止的共 {forbidden} 份");
+            return parts.Count > 0 ? "；" + string.Join("；", parts) : "";
         }
 
         // ========== 工具扩展方法 ==========

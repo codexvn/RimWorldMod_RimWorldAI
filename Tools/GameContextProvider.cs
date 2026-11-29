@@ -80,24 +80,12 @@ namespace RimWorldMCP
                             if (kv.Key.defName == defName && kv.Value > 0)
                             { sb.AppendLine($"- {kv.Key.label}: {kv.Value}"); break; }
 
-                    var foodTotal = resources.Where(kv =>
-                        kv.Key.IsNutritionGivingIngestible || kv.Key.ingestible?.foodType != null).Sum(kv => kv.Value);
-                    if (foodTotal > 0) sb.AppendLine($"- 食物总计: {foodTotal}份");
-
-                    float totalFoodNutrition = 0f;
-                    foreach (var kvp in resources)
-                    {
-                        var def = kvp.Key;
-                        if (def.IsNutritionGivingIngestible && def.ingestible?.HumanEdible == true
-                            && def.ingestible?.foodType != FoodTypeFlags.Tree)
-                            totalFoodNutrition += kvp.Value * (def.ingestible?.CachedNutrition ?? 0f);
-                    }
-                    int colonistCount = colonists.Count;
-                    if (colonistCount > 0 && totalFoodNutrition > 0)
-                    {
-                        float dailyNeed = colonistCount * 1.6f;
-                        sb.AppendLine($"- 食物储备: 约 {(int)(totalFoodNutrition / dailyNeed)} 天");
-                    }
+                    // 天数已经按殖民者人数折算，输出必须带上人数，否则会被读成全殖民地的总储备
+                    int foodPortions = NativeAlertHelper.CountColonistFoodPortions(map);
+                    string foodDays = colonists.Count > 0
+                        ? $"，约 {NativeAlertHelper.CalcFoodDays(map, colonists.Count)} 天（按 {colonists.Count} 人、每人每天 {NativeAlertHelper.NutritionPerColonistPerDay:0.0#} 营养计）"
+                        : "";
+                    sb.AppendLine($"- 食物储备: 人体可食 {foodPortions} 份{foodDays}{NativeAlertHelper.BuildColonistFoodNote(map)}");
                 }
             }
 
@@ -142,6 +130,7 @@ namespace RimWorldMCP
             sb.AppendLine("## 威胁与财富");
             if (map != null)
             {
+                AppendEnemySummary(sb, map);
                 try { sb.AppendLine($"- 殖民地财富: {map.wealthWatcher?.WealthTotal ?? 0f:N0}"); } catch (Exception ex) { McpLog.Warn($"[GameContext] 读取财富失败: {ex.Message}"); }
                 try
                 {
@@ -224,6 +213,78 @@ namespace RimWorldMCP
             }
 
             return sb.ToString().TrimEnd();
+        }
+
+        /// <summary>
+        /// 按种类汇总地图上的敌方 pawn，每种给出最近个体的位置、方位与距离。
+        /// 方位必须有基准点：取殖民者的平均位置代表殖民地，当前地图没有殖民者时退回地图中心并在输出中注明。
+        /// </summary>
+        private static void AppendEnemySummary(StringBuilder sb, Map map)
+        {
+            var colonists = map.mapPawns.FreeColonistsSpawned;
+            var origin = new IntVec3(map.Size.x / 2, 0, map.Size.z / 2);
+            string originName = "地图中心";
+            if (colonists.Count > 0)
+            {
+                int sumX = 0, sumZ = 0;
+                foreach (var c in colonists)
+                {
+                    sumX += c.Position.x;
+                    sumZ += c.Position.z;
+                }
+                origin = new IntVec3(sumX / colonists.Count, 0, sumZ / colonists.Count);
+                originName = "殖民者中心";
+            }
+
+            int active = 0, downed = 0;
+            // 种类 → (数量, 最近个体到基准点的距离, 最近个体的位置)
+            var groups = new Dictionary<string, (int count, int dist, IntVec3 pos)>();
+            foreach (var pawn in map.mapPawns.AllPawnsSpawned)
+            {
+                if (pawn.Dead || pawn.Fogged() || !pawn.HostileTo(Faction.OfPlayer)) continue;
+                if (pawn.Downed)
+                {
+                    downed++;
+                    continue;
+                }
+                active++;
+
+                int dist = (int)pawn.Position.DistanceTo(origin);
+                groups.TryGetValue(pawn.KindLabel, out var group);
+                bool nearest = group.count == 0 || dist < group.dist;
+                groups[pawn.KindLabel] = (group.count + 1, nearest ? dist : group.dist, nearest ? pawn.Position : group.pos);
+            }
+
+            if (active == 0 && downed == 0)
+            {
+                sb.AppendLine("- 地图敌人: 无");
+                return;
+            }
+
+            sb.AppendLine($"- 地图敌人: {(active == 0 ? "无活跃敌人" : $"{active} 个活跃敌人")}" +
+                (downed > 0 ? $"（另有 {downed} 个已倒地）" : ""));
+            if (active == 0) return;
+
+            sb.AppendLine($"  - 以下方位与距离以{originName} ({origin.x},{origin.z}) 为基准：");
+            foreach (var kv in groups.OrderByDescending(g => g.Value.count).ThenBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var g = kv.Value;
+                string dir = DescribeDirection(origin, g.pos);
+                sb.AppendLine($"  - {kv.Key} x{g.count}：最近 ({g.pos.x},{g.pos.z})，{(dir.Length > 0 ? dir + " " : "")}约 {g.dist} 格");
+            }
+        }
+
+        /// <summary>
+        /// 目标相对基准点的八方位中文名称（东北、西北、东南、西南等，东西在前、南北在后）。
+        /// 地图网格 z 轴向北递增、x 轴向东递增。
+        /// </summary>
+        private static string DescribeDirection(IntVec3 origin, IntVec3 target)
+        {
+            int dx = target.x - origin.x;
+            int dz = target.z - origin.z;
+            string eastWest = dx > 0 ? "东" : dx < 0 ? "西" : "";
+            string northSouth = dz > 0 ? "北" : dz < 0 ? "南" : "";
+            return eastWest + northSouth;
         }
     }
 }
