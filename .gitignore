@@ -11,3 +11,5 @@ __pycache__/
 *.txt
 .claude/
 .playwright-mcp/
+.game-skills/
+scripts/publish_state.json
