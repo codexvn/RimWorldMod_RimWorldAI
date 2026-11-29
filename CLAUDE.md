@@ -332,16 +332,18 @@ mklink /D F:\SteamLibrary\steamapps\common\RimWorld\Mods\RimWorldMCP F:\RiderPro
 
 **构建与部署解耦**：`dotnet build` 只写 `publish/.stage/`，随后 `python scripts/deploy_mod.py` 部署到正式目录——游戏运行中也能执行（被锁 DLL 改名挪走换新，进程不受影响，旧文件以 `.locked-<时间戳>` 留名、24 小时后自动清理）。**重启游戏才会加载新版本**。
 
-## 借助本 Mod 自动完成运行、测试与更新
+## 借助本 Mod 完成 mod 的迭代开发与游戏测试
 
-本 Mod 把游戏的状态与操作暴露为 MCP 工具，客户端（Claude Code、Claude Desktop 或其他 MCP Host）可以自己完成从部署到验证的整套循环，不需要人工操作游戏窗口。典型闭环依次是：
+本 Mod 把游戏的状态与操作暴露为 MCP 工具，客户端（Claude Code、Claude Desktop 或其他 MCP Host）可以自己完成 mod 的迭代开发与游戏内实机测试的整套循环，不需要人工操作游戏窗口。完整流程见领域向导 `guides/skills/self-iteration.md`（以 MCP 资源 `guide://skills/self-iteration` 暴露）。闭环依次是：
 
-1. 客户端在仓库里执行构建与 `python scripts/deploy_mod.py`；这两步是外部命令，不经过 MCP。
-2. 调用 `restart_process` 让新构建生效：游戏重启后回到主菜单，约 40 秒后 MCP 服务重新可用，连接断开时需要重连一次。
-3. 用 `load_game` 读入测试存档，工具会等到加载完成并保持暂停；`list_saves` 可以先列出可用存档。
-4. 按需要取证与制造条件：`eval` 在游戏主线程上求值 C# 表达式（探查私有成员、触发一次事件、打开一个窗口）；`get_game_context`、`get_colonists`、`find_enemies` 等查询工具读取状态。
-5. 用 `advance_tick` 推进游戏时间并取回期间的事件与战斗日志；用 `ui_snapshot`、`ui_click`、`ui_set_value` 检查与操作界面；用 `take_screenshot` 核对实际画面。
-6. 验证完成后，用 `generate_workshop_description.py` 重新生成简介、`publish_workshop.py --push` 更新工坊描述；上传 mod 内容时执行 `steamcmd +login <用户名> +workshop_build_item scripts/workshop_mcp.vdf +quit`，上传前先关闭游戏。
+1. 构建与部署：在仓库里执行构建与 `python scripts/deploy_mod.py`；这两步是外部命令，不经过 MCP。
+2. 重启游戏：调用 `restart_process` 让新构建生效，约 40 秒后回到主菜单，MCP 连接重连后继续。
+3. 读档：`list_saves` 定位测试存档，`load_game` 读入；加载完成后游戏保持暂停。
+4. 驱动游戏（可任选或多选）：界面操作（`ui_snapshot`、`ui_click`、`ui_set_value`）、表达式求值（`eval`，探查私有成员与制造测试条件的首选）、工具调用（`move_pawn`、`designate_build`、`equip_pawn` 等）。
+5. 推进验证：`advance_tick` 推进游戏时间，返回中带期间事件与战斗日志。
+6. 核对结果：`take_screenshot` 截图核对实际表现，配合 `ui_snapshot` 回读界面状态。
+7. 判定：对照验收标准；不通过回到第 1 步，通过则结束。
+8. 收尾：用 `generate_workshop_description.py` 与 `publish_workshop.py --push` 更新工坊简介，用 `steamcmd +login <用户名> +workshop_build_item scripts/workshop_mcp.vdf +quit` 更新 mod 内容（上传前先关闭游戏）。
 
 几个约定：写操作都经命令队列调度到游戏主线程执行；同一时刻只让一个客户端使用游戏；改动 Harmony 补丁或界面收口点之后，部署前先跑 `hook-patch-dryrun.ps1` 的两种模式；工坊描述与 mod 内容分别用两个不含对方键的 VDF 更新，互不覆盖。
 
@@ -381,7 +383,7 @@ mklink /D F:\SteamLibrary\steamapps\common\RimWorld\Mods\RimWorldMCP F:\RiderPro
 
 ### 向导（Guides）
 
-`guides/` 目录（随 mod 发布到 `1.7/Assemblies/Guides/`）承载领域知识与提示词模板：`guides/skills/*.md`（23 个领域向导：建造/战斗/医疗/贸易等）与 `guides/prompt.md`（系统提示词模板）。运行期由 `ToolRegistry.LoadGuideResources()` 扫描并以 MCP 标准资源暴露（`resources/list` / `resources/read`，URI 形如 `guide://skills/base-building`），任何 MCP 客户端可直接发现与读取。
+`guides/` 目录（随 mod 发布到 `1.7/Assemblies/Guides/`）承载领域知识与提示词模板：`guides/skills/*.md`（24 个领域向导：建造/战斗/医疗/贸易、自我迭代等）与 `guides/prompt.md`（系统提示词模板）。运行期由 `ToolRegistry.LoadGuideResources()` 扫描并以 MCP 标准资源暴露（`resources/list` / `resources/read`，URI 形如 `guide://skills/base-building`），任何 MCP 客户端可直接发现与读取。
 
 ### 存储/种植
 `create_stockpile`、`create_growing_zone`、`set_grower_plant`、`manage_stockpile_filter`、`query_stockpile_filter`（以树形查看储藏区筛选规则）、`check_stockpile_for`（查某物品符合哪些储藏区）、`delete_zone`、`expand_zone`
