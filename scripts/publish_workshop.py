@@ -179,7 +179,12 @@ def compare_descriptions(local, online):
 
 
 def wait_for_online_description(description, previous):
-    """上传后轮询线上的描述，返回 (是否确认, 说明)。previous 是上传前读到的物品信息，读不到时为 None。"""
+    """上传后轮询线上的描述，返回 (是否确认, 说明)。previous 是上传前读到的物品信息，读不到时为 None。
+
+    判定以描述内容为准：steamcmd 报告提交成功后，线上描述与本地一致即视为已生效。
+    time_updated 不能作判定条件——2026-11-29 的首次真实上传中，提交成功后一分钟内接口返回的
+    更新时间仍是旧值，按时间戳判定会误报失败；previous 只用于在说明里指出时间戳是否已刷新。
+    """
     failures, verdict, attempts = 0, "", 0
     for attempt in range(POLL_ATTEMPTS):
         attempts = attempt + 1
@@ -193,12 +198,12 @@ def wait_for_online_description(description, previous):
             if failures >= 3:
                 break
             continue
-        if previous is not None and int(item.get("time_updated") or 0) <= int(previous.get("time_updated") or 0):
-            verdict = "线上物品的更新时间还停留在上传之前"
-            continue
         verdict = compare_descriptions(description, item.get("description") or "")
         if verdict != "不同":
             note = "，空白字符与本地略有差别" if verdict != "相同" else ""
+            stale = previous is not None and int(item.get("time_updated") or 0) <= int(previous.get("time_updated") or 0)
+            if stale:
+                note += "；接口的更新时间尚未刷新，以上传后的描述内容为准"
             return True, f"读回的线上描述与本地一致{note}"
         verdict = "读回的线上描述与本地不一致"
     return False, f"{verdict}；一共读取了 {attempts} 次"
