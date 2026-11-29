@@ -57,6 +57,9 @@ namespace RimWorldMCP.Tools
 
         // ============== 自动追踪殖民者集群 ==============
 
+        /// <summary>为 true 期间自动跟踪暂停。由截图流程在主线程上置位与清除：采样与截帧之间不允许相机移动</summary>
+        internal static bool CameraHold;
+
         private static double _lastAutoTrackCheckReal;
         private static double _noColonistVisibleSince;
         private const double AutoTrackCheckIntervalSec = 2.0;
@@ -70,6 +73,8 @@ namespace RimWorldMCP.Tools
         public static void AutoTrackColonistsTick()
         {
             if (RimWorldMCPMod.Instance?.Settings?.AutoTrackColonists != true)
+                return;
+            if (CameraHold)
                 return;
 
             var now = Time.realtimeSinceStartupAsDouble;
