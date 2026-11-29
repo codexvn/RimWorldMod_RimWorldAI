@@ -332,6 +332,19 @@ mklink /D F:\SteamLibrary\steamapps\common\RimWorld\Mods\RimWorldMCP F:\RiderPro
 
 **构建与部署解耦**：`dotnet build` 只写 `publish/.stage/`，随后 `python scripts/deploy_mod.py` 部署到正式目录——游戏运行中也能执行（被锁 DLL 改名挪走换新，进程不受影响，旧文件以 `.locked-<时间戳>` 留名、24 小时后自动清理）。**重启游戏才会加载新版本**。
 
+## 借助本 Mod 自动完成运行、测试与更新
+
+本 Mod 把游戏的状态与操作暴露为 MCP 工具，客户端（Claude Code、Claude Desktop 或其他 MCP Host）可以自己完成从部署到验证的整套循环，不需要人工操作游戏窗口。典型闭环依次是：
+
+1. 客户端在仓库里执行构建与 `python scripts/deploy_mod.py`；这两步是外部命令，不经过 MCP。
+2. 调用 `restart_process` 让新构建生效：游戏重启后回到主菜单，约 40 秒后 MCP 服务重新可用，连接断开时需要重连一次。
+3. 用 `load_game` 读入测试存档，工具会等到加载完成并保持暂停；`list_saves` 可以先列出可用存档。
+4. 按需要取证与制造条件：`eval` 在游戏主线程上求值 C# 表达式（探查私有成员、触发一次事件、打开一个窗口）；`get_game_context`、`get_colonists`、`find_enemies` 等查询工具读取状态。
+5. 用 `advance_tick` 推进游戏时间并取回期间的事件与战斗日志；用 `ui_snapshot`、`ui_click`、`ui_set_value` 检查与操作界面；用 `take_screenshot` 核对实际画面。
+6. 验证完成后，用 `generate_workshop_description.py` 重新生成简介、`publish_workshop.py --push` 更新工坊描述；上传 mod 内容时执行 `steamcmd +login <用户名> +workshop_build_item scripts/workshop_mcp.vdf +quit`，上传前先关闭游戏。
+
+几个约定：写操作都经命令队列调度到游戏主线程执行；同一时刻只让一个客户端使用游戏；改动 Harmony 补丁或界面收口点之后，部署前先跑 `hook-patch-dryrun.ps1` 的两种模式；工坊描述与 mod 内容分别用两个不含对方键的 VDF 更新，互不覆盖。
+
 ## 工具测试与调试
 
 测试 MCP 工具的前提是游戏已启动且 mod 已启用，调用走 MCP host（Claude Code / MCPJungle 网关直连 `localhost:19877`）。
