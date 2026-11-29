@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 using RimWorld;
 using RimWorldMCP.Harmony;
+using RimWorldMCP.Helpers;
 using Verse;
 
 namespace RimWorldMCP.Tools
@@ -14,14 +15,14 @@ namespace RimWorldMCP.Tools
     public class Tool_AdvanceTick : ITool, INoMapRequired
     {
         public string Name => "advance_tick";
-        public string Description => "受控推进游戏时间（冻结模式下的唯一时间前进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进速度（0.5/1/2/3/4，默认 4=Ultrafast）。stop_on 为事件停止阈值（info=默认，任何事件即停止；warning/critical 可放宽以减少中断）。推进中殖民者受击/逃跑/集体空闲也会停止。返回携带状态摘要、期间事件清单与战斗报告。完成后自动恢复冻结。";
+        public string Description => "受控推进游戏时间（冻结模式下的唯一时间前进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.5 是本 Mod 自己的半速，不是游戏档位）。推进期间出现任何 Info 级及以上的事件（信件、消息、警报激活或解除）都会中断；我方单位受伤、殖民者逃跑，或任一此前不空闲的殖民者变为空闲时也会中断。返回携带状态摘要、期间事件清单与战斗报告。结束后恢复推进前的速度与暂停状态。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
             properties = new
             {
-                ticks = new { type = "integer", description = "要运行的 tick 数（0~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
-                speed = new { type = "number", description = "推进速度（可选，默认 4=Ultrafast）。1/2/3/4 = 对应倍速；0.5 = 半速（1 倍速与暂停交替，适合观察战斗细节）" }
+                ticks = new { type = "integer", description = "要运行的 tick 数（1~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
+                speed = new { type = "number", description = $"可选，默认 4。取值是游戏的速度档位序号（1/2/3/4 对应 normal/fast/superfast/ultrafast）：{GameSpeedHelper.GearMultipliers}。{GameSpeedHelper.MultiplierVaries}。0.5 是{GameSpeedHelper.HalfSpeedSummary}，适合观察战斗细节。" }
             },
             required = new[] { "ticks" }
         });
@@ -79,7 +80,7 @@ namespace RimWorldMCP.Tools
 
             bool highDanger = NotificationBus.HighDangerPending;
             if (highDanger) NotificationBus.HighDangerPending = false;
-            // 推进期间出现警告级及以上事件即停止（事件明细随返回带出，由 AI 评估处理）
+            // 推进期间出现 Info 级及以上事件即停止，没有可配置的停止阈值（事件明细随返回带出，由 AI 评估处理）
             bool eventStop = highDanger || NotificationBus.PeekMaxLevel() >= EventLevel.Info;
 
             // 殖民者受到攻击（Hook_Combat PostApplyDamage 置 HighDangerPending，已被 highDanger 覆盖）
@@ -247,18 +248,6 @@ namespace RimWorldMCP.Tools
             return sb.ToString();
         }
 
-        // ============== 低速检测 ==============
-
-        private const double LowSpeedThresholdSec = 30.0;
-
-        /// <summary>每帧检测：运行中但低于 3 倍速持续超阈值则标记通知</summary>
-
-        private static bool EnemyOnMap()
-        {
-            var map = Find.CurrentMap;
-            return map != null && map.mapPawns.AllPawnsSpawned.Any(p => p.HostileTo(Faction.OfPlayer) && !p.Fogged() && !p.Dead);
-        }
-
 
         public async Task<ToolResult> ExecuteAsync(JsonElement? args)
         {
@@ -268,19 +257,25 @@ namespace RimWorldMCP.Tools
             if (ticks <= 0) return ToolResult.Error("ticks 必须 > 0");
             if (ticks > 60000) return ToolResult.Error("ticks 过大，单次最多 60000 tick（24 游戏小时）");
 
-            // 推进速度：默认 Ultrafast（配合解除速度上限的 mod）；0.5 = 半速交替（观察用）
+            // 推进速度：默认第 4 档 Ultrafast（配合解除速度上限的 mod）；0.5 = 本 Mod 的半速交替（观察用）
             float speedVal = 4f;
-            if (args.Value.TryGetProperty("speed", out var jSpeed) && jSpeed.ValueKind == JsonValueKind.Number)
-                speedVal = (float)jSpeed.GetDouble();
+            if (args.Value.TryGetProperty("speed", out var jSpeed) && jSpeed.ValueKind != JsonValueKind.Null)
+            {
+                // speed 传了就必须是数字：字符串等非法取值若被忽略，调用方会以为已经按指定的档位推进
+                if (jSpeed.ValueKind != JsonValueKind.Number || !jSpeed.TryGetSingle(out speedVal))
+                    return ToolResult.Error("speed 必须是数字: 0.5, 1, 2, 3, 4（档位序号，默认 4 = Ultrafast；0.5 为半速）");
+            }
             bool halfSpeed = speedVal == 0.5f;
             if (!halfSpeed && (speedVal < 1f || speedVal > 4f || speedVal != (int)speedVal))
-                return ToolResult.Error("speed 可选值: 0.5, 1, 2, 3, 4（默认 4 = Ultrafast）");
+                return ToolResult.Error("speed 可选值: 0.5, 1, 2, 3, 4（档位序号，默认 4 = Ultrafast；0.5 为半速）");
             var advanceSpeed = halfSpeed ? TimeSpeed.Normal : (TimeSpeed)(int)speedVal;
 
             if (LongEventHandler.ForcePause)
                 return ToolResult.Error("游戏正在加载中，主线程暂时不可用，请稍后重试。");
 
-            var tcs = new TaskCompletionSource<ToolResult>();
+            // 与 McpCommand.Completion 同理：推进在主线程回调里结算，不设 RunContinuationsAsynchronously
+            // 的话 await 之后的代码会内联回游戏主线程执行
+            var tcs = new TaskCompletionSource<ToolResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             await McpCommandQueue.DispatchAsync<object>(() =>
             {

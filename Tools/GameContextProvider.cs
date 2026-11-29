@@ -15,31 +15,42 @@ namespace RimWorldMCP
         {
             var tm = Find.TickManager;
             if (tm == null) return "游戏速度未知";
+            // 半速自己的暂停相不算暂停：按真实状态写会让这一行在两种状态之间来回变
+            if (GamePaceEnforcer.IsHalfSpeedRunning) return "游戏运行中（半速）";
             if (!tm.Paused) return "游戏运行中";
 
             var sb = new StringBuilder();
             sb.Append("游戏已暂停");
             if (tm.ForcePaused)
             {
-                var reasons = new List<string>();
-                var ws = Find.WindowStack;
-                if (ws != null)
-                {
-                    for (int i = 0; i < ws.Count; i++)
-                    {
-                        var w = ws[i];
-                        if (w.forcePause && w.GetType().Name != "ImmediateWindow")
-                            reasons.Add($"窗口\"{w.GetType().Name}\"锁定");
-                    }
-                }
-                if (LongEventHandler.ForcePause) reasons.Add("长事件处理中");
-                if (Find.TilePicker?.Active == true) reasons.Add("地块选择器激活");
-                if (reasons.Count > 0)
-                    sb.Append($"（强制暂停: {string.Join("; ", reasons)}）");
-                else sb.Append("（强制暂停）");
+                var reasons = BuildForcePauseReasons();
+                sb.Append(reasons.Length > 0 ? $"（强制暂停: {reasons}）" : "（强制暂停）");
             }
             else sb.Append("（手动暂停）");
+
+            // 半速模式开着而游戏被强制暂停或玩家手动暂停时，如实写暂停，并说明半速还在、解除后会继续
+            if (GamePaceEnforcer.HalfSpeedMode)
+                sb.Append($"；{GameSpeedHelper.HalfSpeedOnHold(tm.ForcePaused)}");
             return sb.ToString();
+        }
+
+        /// <summary>强制暂停的原因清单：锁定暂停的窗口、长事件、地块选择器。只能在游戏已加载时调用。</summary>
+        public static string BuildForcePauseReasons()
+        {
+            var reasons = new List<string>();
+            var ws = Find.WindowStack;
+            if (ws != null)
+            {
+                for (int i = 0; i < ws.Count; i++)
+                {
+                    var w = ws[i];
+                    if (w.forcePause && w.GetType().Name != "ImmediateWindow")
+                        reasons.Add($"窗口\"{w.GetType().Name}\"锁定");
+                }
+            }
+            if (LongEventHandler.ForcePause) reasons.Add("长事件处理中");
+            if (Find.TilePicker?.Active == true) reasons.Add("地块选择器激活");
+            return string.Join("; ", reasons);
         }
 
         public static string BuildGameContext()

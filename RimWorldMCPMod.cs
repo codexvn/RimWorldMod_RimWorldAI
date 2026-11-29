@@ -87,7 +87,7 @@ namespace RimWorldMCP
                     : "");
             listing.CheckboxLabeled("调用工具时自动移动视角", ref Settings.AutoMoveCamera, tooltip);
             listing.CheckboxLabeled("AI 管理模式（默认冻结游戏）", ref Settings.AgentFreezeGame,
-                "开启后游戏保持暂停，仅 advance_tick 推进时间（推进速度可指定，默认 3 倍速）。玩家手动恢复的速度会被重新暂停；想手动游玩请关闭此项。");
+                "开启后游戏保持暂停，仅 advance_tick 推进时间（推进速度可指定，默认用游戏的「极快」档，即 Debug 档）。玩家手动恢复的速度会被重新暂停；想手动游玩请关闭此项。");
             listing.CheckboxLabeled("AI 查询时显示观察覆盖层", ref Settings.AutoObserveOverlay,
                 "AI 调用搜索/网格等查询工具时，在地图上短暂显示彩色半透明标记，指示 AI 正在关注的区域。");
             listing.CheckboxLabeled("自动跟踪殖民者", ref Settings.AutoTrackColonists,

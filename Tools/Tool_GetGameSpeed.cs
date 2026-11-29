@@ -4,13 +4,15 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Verse;
 using RimWorld;
+using RimWorldMCP.Helpers;
+using SimpleMspServer.Mcp;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetGameSpeed : ITool, INoMapRequired
+    public class Tool_GetGameSpeed : ITool, INoMapRequired, IReadOnlyTool
     {
         public string Name => "get_game_speed";
-        public string Description => "获取当前游戏速度状态，包含强制减速的剩余时间。";
+        public string Description => "获取当前游戏速度：所在的档位与运行时的真实倍率（同一档位的倍率随游戏情况变化），以及强制减速的剩余时间。";
 
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
@@ -29,28 +31,28 @@ namespace RimWorldMCP.Tools
             return tm != null && tm.Paused;
         }
 
-        /// <summary>获取速度标签文本（供所有模块统一使用）</summary>
+        /// <summary>
+        /// 获取速度标签文本（供所有模块统一使用）：所在档位与运行时的真实倍率。
+        /// 倍率读自游戏的 TickManager，必须在主线程调用。
+        /// </summary>
         public static string GetSpeedLabel()
         {
             var tm = Find.TickManager;
             if (tm == null) return "未知";
-            if (tm.Paused) return "已暂停";
-            if (tm.slower.ForcedNormalSpeed)
+
+            string label = GameSpeedHelper.DescribeCurrent(tm);
+
+            // 强制减速时游戏把倍率压到 1 倍，标签里补充剩余时间与原因
+            if (!tm.Paused && !GamePaceEnforcer.IsHalfSpeedActive && tm.slower.ForcedNormalSpeed)
             {
-                int remaining = LastSlowdownTicksUntil - Find.TickManager.TicksGame;
+                int remaining = LastSlowdownTicksUntil - tm.TicksGame;
                 if (remaining < 0) remaining = 0;
                 float seconds = remaining / 60f;
-                string reason = string.IsNullOrEmpty(LastSlowdownReason) ? "" : $"（{LastSlowdownReason}）";
-                return $"1 倍速（强制减速中，剩余 ~{remaining}ticks / {seconds:F0}秒）{reason}";
+                string reason = string.IsNullOrEmpty(LastSlowdownReason) ? "" : $"，原因：{LastSlowdownReason}";
+                label += $"，剩余 ~{remaining} ticks / {seconds:F0} 秒{reason}";
             }
-            return tm.CurTimeSpeed switch
-            {
-                TimeSpeed.Normal => "1 倍速",
-                TimeSpeed.Fast => "2 倍速",
-                TimeSpeed.Superfast => "3 倍速",
-                TimeSpeed.Ultrafast => "最快",
-                _ => tm.CurTimeSpeed.ToString()
-            };
+
+            return label;
         }
 
         public async Task<ToolResult> ExecuteAsync(JsonElement? args)
@@ -59,7 +61,8 @@ namespace RimWorldMCP.Tools
             {
                 var tm = Find.TickManager;
                 var speed = GetSpeedLabel();
-                var paused = IsPaused();
+                // 半速自己的暂停相不算暂停：照真实状态报告会让模型以为游戏暂停了去解除暂停，而解除暂停会退出半速
+                var paused = !GamePaceEnforcer.IsHalfSpeedRunning && IsPaused();
                 var tick = tm?.TicksGame ?? 0;
                 var day = tick / 60000;
 
@@ -92,7 +95,7 @@ namespace RimWorldMCP.Tools
                     }
                 }
 
-                var json = JsonSerializer.Serialize(new
+                return ToolResult.Success(McpJson.Serialize(new
                 {
                     paused,
                     speed,
@@ -102,8 +105,7 @@ namespace RimWorldMCP.Tools
                     windows_names = windowsNames,
                     idle_count = idleCount,
                     sleeping_count = sleepingCount
-                });
-                return ToolResult.Success(json);
+                }));
             });
         }
 
