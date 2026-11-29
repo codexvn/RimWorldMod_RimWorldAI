@@ -14,7 +14,7 @@ namespace RimWorldMCP.Tools
     /// 获取物品/建筑/装备/武器的完整属性面板 — 复用游戏 StatsReportUtility 统计管线，
     /// 与游戏内 "i" 信息卡输出完全一致。
     /// </summary>
-    public class Tool_GetThingStats : ITool
+    public class Tool_GetThingStats : ITool, IReadOnlyTool
     {
         public string Name => "get_thing_stats";
         public string Description => "获取指定物品的完整属性面板（与游戏内 'i' 信息卡一致）。支持武器/装备/建筑/物品等任意 Thing。";

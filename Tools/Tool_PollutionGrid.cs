@@ -9,7 +9,7 @@ using Verse;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_PollutionGrid : ITool
+    public class Tool_PollutionGrid : ITool, IReadOnlyTool
     {
         public string Name => "pollution_grid";
         public string Description => "获取指定区域的污染网格（支持 Chunk 或坐标两种查询模式）。需要 Biotech DLC。坐标范围为闭区间（两端坐标均包含）。地图坐标系: 左下角为原点(0,0)，x向东、z向北。网格上北下南、左西右东。";

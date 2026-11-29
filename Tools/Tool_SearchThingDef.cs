@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_SearchThingDef : ITool, INoMapRequired
+    public class Tool_SearchThingDef : ITool, INoMapRequired, IReadOnlyTool
     {
         public string Name => "search_thing_def";
         public string Description => "Wiki 式搜索所有 ThingDef，按 label/defName/描述模糊匹配，支持类别、类型标记和建筑师分类过滤。输出含 size/rotatable/designation_category。";

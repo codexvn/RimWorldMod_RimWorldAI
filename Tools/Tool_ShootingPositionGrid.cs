@@ -15,7 +15,7 @@ namespace RimWorldMCP.Tools
     /// 射击位评分排名工具 — 复刻游戏 CastPositionFinder.CastPositionPreference() 公式。
     /// 源码: Assembly-CSharp/Verse/AI/CastPositionFinder.cs:259-314
     /// </summary>
-    public class Tool_ShootingPositionGrid : ITool
+    public class Tool_ShootingPositionGrid : ITool, IReadOnlyTool
     {
         public string Name => "shooting_position_grid";
         public string Description => "在矩形范围内计算前 N 个最佳射击位置排名（复刻游戏原版 CastPositionPreference 评分公式）。";
@@ -72,10 +72,8 @@ namespace RimWorldMCP.Tools
                 if (target == null) return ToolResult.Error($"找不到目标 ID={targetId}");
                 if (target.Dead || target.Destroyed) return ToolResult.Error("目标已死亡或被销毁。");
 
-                // 获取远程攻击 verb
-                if (caster.drafter != null && !caster.Drafted)
-                    caster.drafter.Drafted = true;
-
+                // CurrentEffectiveVerb 不依赖征召状态。不能为了取 verb 而征召：征召会打断当前工作并清空任务队列，
+                // 而本工具只做计算，不应当改变殖民者的状态。
                 Verb verb = caster.CurrentEffectiveVerb;
                 if (verb == null || verb.verbProps.IsMeleeAttack)
                 {

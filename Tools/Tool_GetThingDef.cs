@@ -9,7 +9,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetThingDef : ITool
+    public class Tool_GetThingDef : ITool, IReadOnlyTool
     {
         public string Name => "get_thing_def";
         public string Description => "查询物品的 Def 元数据（defName、类别、属性、组件等），支持 thing_id 反查或 defName 直接查询。";

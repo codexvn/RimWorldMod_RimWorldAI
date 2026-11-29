@@ -11,7 +11,7 @@ using RimWorldMCP.Helpers;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetResearchSpeed : ITool
+    public class Tool_GetResearchSpeed : ITool, IReadOnlyTool
     {
         public string Name => "get_research_speed";
         public string Description => "获取研究效率详情：当前正在研究的人员、研究速度、研究台系数、全局倍率和预计剩余时间。";

@@ -13,7 +13,7 @@ namespace RimWorldMCP.Tools
     /// 1. 不传 defName → 类型汇总表（名称 | defName | 数量）
     /// 2. 传 defName → 该类型坐标分页
     /// </summary>
-    public class Tool_FindMineable : ITool
+    public class Tool_FindMineable : ITool, IReadOnlyTool
     {
         public string Name => "find_mineable";
         public string Description => "扫描全图可挖掘矿脉。默认列出所有类型汇总，传 defName 则按坐标分页查看。";

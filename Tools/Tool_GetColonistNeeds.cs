@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetColonistNeeds : ITool
+    public class Tool_GetColonistNeeds : ITool, IReadOnlyTool
     {
         public string Name => "get_colonist_needs";
         public string Description => "获取殖民者的详细需求状态：心情、食物、休息、娱乐、舒适、美观、户外等各项需求的当前百分比。";

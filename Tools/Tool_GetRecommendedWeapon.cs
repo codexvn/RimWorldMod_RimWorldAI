@@ -13,7 +13,7 @@ namespace RimWorldMCP.Tools
     /// 获取指定殖民者的推荐武器列表，按科技等级从高到低排列。
     /// 支持按武器类型（近战/远程）过滤。
     /// </summary>
-    public class Tool_GetRecommendedWeapon : ITool
+    public class Tool_GetRecommendedWeapon : ITool, IReadOnlyTool
     {
         public string Name => "get_recommended_weapon";
         public string Description => "获取指定殖民者的推荐武器列表，按科技等级从高到低排列。输入殖民者 thingIDNumber 和武器类型（ranged=远程/melee=近战），返回地图上所有可用武器的排名。";

@@ -9,7 +9,7 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_FindPawn : ITool
+    public class Tool_FindPawn : ITool, IReadOnlyTool
     {
         public string Name => "find_pawn";
         public string Description => "按名称搜索地图上的殖民者、敌人、动物、访客、囚犯、奴隶等所有生物，返回位置和 ID。支持正则表达式（如 .* 匹配所有）。";

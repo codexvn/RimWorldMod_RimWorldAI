@@ -9,7 +9,7 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_ListResearchProjects : ITool, INoMapRequired
+    public class Tool_ListResearchProjects : ITool, INoMapRequired, IReadOnlyTool
     {
         public string Name => "list_research_projects";
         public string Description => "列出所有研究项目及每个科技解锁的内容。支持状态过滤和关键词搜索。";

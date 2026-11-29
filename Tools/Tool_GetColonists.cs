@@ -12,7 +12,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetColonists : ITool
+    public class Tool_GetColonists : ITool, IReadOnlyTool
     {
         public string Name => "get_colonists";
         public string Description => "获取所有殖民者的详细信息，包括技能等级、心情、健康状态、当前装备和工作任务。可按名称过滤。";

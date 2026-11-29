@@ -8,7 +8,7 @@ using Verse;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_FertilityGrid : ITool
+    public class Tool_FertilityGrid : ITool, IReadOnlyTool
     {
         public string Name => "fertility_grid";
         public string Description => "获取指定区域的肥沃度网格（支持 Chunk 或坐标两种查询模式）。坐标范围为闭区间（两端坐标均包含）。地图坐标系: 左下角为原点(0,0)，x向东、z向北。网格上北下南、左西右东。";

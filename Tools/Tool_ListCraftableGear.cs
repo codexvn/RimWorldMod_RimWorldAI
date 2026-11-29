@@ -10,7 +10,7 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_ListCraftableGear : ITool, INoMapRequired
+    public class Tool_ListCraftableGear : ITool, INoMapRequired, IReadOnlyTool
     {
         public string Name => "list_craftable_gear";
         public string Description => "分页查询当前可制造的武器和装备配方。含科技前置、技能要求、材料清单，不同材质属性对比。category: weapons/apparel/all。";

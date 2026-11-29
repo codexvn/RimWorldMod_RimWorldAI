@@ -8,7 +8,7 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetDeterioratingItems : ITool
+    public class Tool_GetDeterioratingItems : ITool, IReadOnlyTool
     {
         public string Name => "get_deteriorating_items";
         public string Description => "返回前 10 个正在腐烂或露天掉耐久的物品，按危险程度降序排列。可指定数量。";

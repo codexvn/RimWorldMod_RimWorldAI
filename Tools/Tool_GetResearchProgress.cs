@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetResearchProgress : ITool
+    public class Tool_GetResearchProgress : ITool, IReadOnlyTool
     {
         public string Name => "get_research_progress";
         public string Description => "获取当前研究进度：当前正在研究的项目、完成百分比、所有项目的完成状态。";

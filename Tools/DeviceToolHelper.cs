@@ -114,19 +114,86 @@ namespace RimWorldMCP.Tools
             return $"以下 thing_id 不存在或已销毁: {string.Join(", ", targets.MissingThingIds)}";
         }
 
-        internal static void SelectTargets(IEnumerable<Thing> things)
+        /// <summary>
+        /// 清空当前选择并选中目标设备。deselectDesignator 为真时同时取消玩家正在使用的设计器，
+        /// 执行设备操作的工具需要这样；只读查询走 TemporarySelection，既不取消设计器，取完命令后还会恢复原选择。
+        /// </summary>
+        internal static void SelectTargets(IEnumerable<Thing> things, bool deselectDesignator = true)
         {
             Find.Selector.ClearSelection();
             foreach (var thing in things)
             {
                 if (thing == null || thing.Destroyed) continue;
-                Find.Selector.Select(thing, false, true);
+                Find.Selector.Select(thing, false, deselectDesignator);
             }
         }
 
+        /// <summary>
+        /// 只读查询用的临时选择：建立时记下玩家原来的选择并改为选中目标，释放时恢复原选择。
+        /// 必须用 using 包住取命令的那段代码，取命令过程中抛出异常时同样会恢复。
+        /// </summary>
+        internal sealed class TemporarySelection : IDisposable
+        {
+            private readonly List<object> _previous = new();
+            private bool _restored;
+
+            private TemporarySelection() { }
+
+            public static TemporarySelection Select(IEnumerable<Thing> things)
+            {
+                var scope = new TemporarySelection();
+                try
+                {
+                    // SelectedObjects 是选择器内部的可变列表，清空选择前必须先拷贝
+                    scope._previous.AddRange(Find.Selector.SelectedObjects);
+                    SelectTargets(things, deselectDesignator: false);
+                    return scope;
+                }
+                catch
+                {
+                    scope.Dispose();
+                    throw;
+                }
+            }
+
+            public void Dispose()
+            {
+                if (_restored) return;
+                _restored = true;
+                Find.Selector.ClearSelection();
+                foreach (var obj in _previous)
+                {
+                    // 取命令期间原选中的对象可能已被销毁，或已不在当前地图上：游戏拒绝选中已销毁的对象，
+                    // 而选中不在当前地图的对象会把当前地图切换过去，所以这两种都不恢复
+                    if (IsOnCurrentMap(obj)) Find.Selector.Select(obj, false, false);
+                }
+            }
+
+            private static bool IsOnCurrentMap(object obj) => obj switch
+            {
+                Thing thing => !thing.Destroyed && thing.MapHeld == Find.CurrentMap,
+                Zone zone => zone.Map == Find.CurrentMap,
+                Plan plan => plan.Map == Find.CurrentMap,
+                _ => false,
+            };
+        }
+
+        /// <summary>选中目标设备后取它们的命令，选择留在目标上。执行设备操作的工具用这个。</summary>
         internal static List<DeviceCommand> GetDeviceCommands(List<Thing> things)
         {
             SelectTargets(things);
+            return CollectCommands(things);
+        }
+
+        /// <summary>供只读查询使用：取命令期间临时选中目标设备，取完后恢复玩家原来的选择。</summary>
+        internal static List<DeviceCommand> GetDeviceCommandsRestoringSelection(List<Thing> things)
+        {
+            using var selection = TemporarySelection.Select(things);
+            return CollectCommands(things);
+        }
+
+        private static List<DeviceCommand> CollectCommands(List<Thing> things)
+        {
             var commands = new List<DeviceCommand>();
             var index = 0;
 

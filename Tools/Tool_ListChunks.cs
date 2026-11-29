@@ -7,7 +7,7 @@ using Verse;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_ListChunks : ITool
+    public class Tool_ListChunks : ITool, IReadOnlyTool
     {
         public string Name => "list_chunks";
         public string Description => "获取指定矩形范围覆盖的 chunk ID 列表（行主序）。用于在查询地图前了解需要哪些 chunk。";

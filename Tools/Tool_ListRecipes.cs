@@ -11,7 +11,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_ListRecipes : ITool, INoMapRequired
+    public class Tool_ListRecipes : ITool, INoMapRequired, IReadOnlyTool
     {
         public string Name => "list_recipes";
         public string Description => "列出当前可用的制造配方（已研究解锁的）。search 与 workbench_type 至少传一个。search 正则搜索配方名/defName/产物名，如 .*仿生.*（含仿生）、^Install（安装类）、.*（全部）、^Administer（施用类）。可筛选仅手术配方。";

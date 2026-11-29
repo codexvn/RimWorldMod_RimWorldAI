@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_SearchMap : ITool
+    public class Tool_SearchMap : ITool, IReadOnlyTool
     {
         public string Name => "search_map";
         public string Description => "在地图上搜索物品、生物、建筑。支持关键字模糊匹配和 defName 精确过滤，返回位置和 ID。";

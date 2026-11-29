@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_ListDoors : ITool
+    public class Tool_ListDoors : ITool, IReadOnlyTool
     {
         public string Name => "list_doors";
         public string Description => "列出指定范围内所有门，含 ID、位置、状态和材质。提供 end_x/end_y 划定查询范围，不提供则查全图。";

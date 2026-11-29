@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetColonistHealth : ITool
+    public class Tool_GetColonistHealth : ITool, IReadOnlyTool
     {
         public string Name => "get_colonist_health";
         public string Description => "获取殖民者的详细健康报告。包括伤势、疾病、身体部位状态、手术需求等。";

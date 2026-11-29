@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetDefenseStatus : ITool
+    public class Tool_GetDefenseStatus : ITool, IReadOnlyTool
     {
         public string Name => "get_defense_status";
         public string Description => "获取殖民地防御状态报告：所有殖民者的武器装备、护甲覆盖、征召状态和战斗力评估。";

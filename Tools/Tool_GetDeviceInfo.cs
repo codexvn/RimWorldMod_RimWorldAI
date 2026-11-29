@@ -7,7 +7,7 @@ using Verse;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetDeviceInfo : ITool
+    public class Tool_GetDeviceInfo : ITool, IReadOnlyTool
     {
         public string Name => "get_device_info";
         public string Description => "获取设备/设备组的状态、全部组件、当前 UI/Gizmo 命令和可执行 action_id。支持 thing_id、thing_ids 或坐标定位。";
@@ -42,13 +42,13 @@ namespace RimWorldMCP.Tools
                     if (targets.Things.Count == 0)
                         return ToolResult.Error("没有找到目标设备。请检查 thing_id、thing_ids 或坐标。");
 
-                    var commands = DeviceToolHelper.GetDeviceCommands(targets.Things);
+                    var commands = DeviceToolHelper.GetDeviceCommandsRestoringSelection(targets.Things);
                     var sb = new StringBuilder();
                     sb.AppendLine(targets.Things.Count == 1
                         ? $"## 设备信息: {targets.Things[0].LabelCap}"
                         : $"## 设备组信息: {targets.Things.Count} 个设备");
                     sb.AppendLine($"- 定位方式: {targets.Source}");
-                    sb.AppendLine("- 选择上下文: 已将目标设备设为当前选择，用于生成真实 UI/Gizmo");
+                    sb.AppendLine("- 选择上下文: 取命令期间临时选中目标设备以生成真实的 UI/Gizmo，取完后已恢复原来的选择");
                     sb.AppendLine();
 
                     sb.AppendLine("### 设备列表");

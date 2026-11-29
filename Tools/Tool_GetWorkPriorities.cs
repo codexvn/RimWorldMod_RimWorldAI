@@ -9,7 +9,7 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetWorkPriorities : ITool
+    public class Tool_GetWorkPriorities : ITool, IReadOnlyTool
     {
         public string Name => "get_work_priorities";
         public string Description => "获取所有殖民者的完整工作优先级表 (0-4)。0=不分配, 1=最高, 2=高, 3=普通, 4=最低。";

@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetBills : ITool
+    public class Tool_GetBills : ITool, IReadOnlyTool
     {
         public string Name => "get_bills";
         public string Description => "查看当前所有制造工作单的状态。返回中每个工作单前的方括号数字是 bill_index，供 manage_bill 使用。";

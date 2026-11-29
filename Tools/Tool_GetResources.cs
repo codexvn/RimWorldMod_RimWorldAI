@@ -10,7 +10,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetResources : ITool
+    public class Tool_GetResources : ITool, IReadOnlyTool
     {
         public string Name => "get_resources";
         public string Description => "获取殖民地当前资源库存详细报告，包括基础材料、食物、药品、装备、电力等。用于评估制造能力和资源瓶颈。";

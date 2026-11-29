@@ -14,7 +14,7 @@ namespace RimWorldMCP.Tools
     /// 获取指定殖民者的推荐衣物列表，按游戏内置评分从高到低排列。
     /// 复用 JobGiver_OptimizeApparel.ApparelScoreGain 评分逻辑。
     /// </summary>
-    public class Tool_GetRecommendedApparel : ITool
+    public class Tool_GetRecommendedApparel : ITool, IReadOnlyTool
     {
         public string Name => "get_recommended_apparel";
         public string Description => "获取指定殖民者的推荐衣物列表，按游戏内置更换衣物评分从高到低排列。输入殖民者 thingIDNumber，返回地图上所有可用衣物的评分排名。";
@@ -58,67 +58,77 @@ namespace RimWorldMCP.Tools
                     var policy = pawn.outfits.CurrentApparelPolicy;
                     if (policy == null) return ToolResult.Error($"{pawn.LabelShort} 没有当前着装方案。");
 
-                    // 设置 neededWarmth（私有静态字段，供 ApparelScoreRaw 使用）
+                    // neededWarmth 与 wornApparelScores 是 JobGiver_OptimizeApparel 的私有静态暂存值，游戏的职位评分每次使用前都会自己重新赋值。
+                    // 本工具借用同一套评分逻辑，调用前快照、在 finally 里恢复，保证不向游戏的其他调用者泄漏本次评分的暂存值，IReadOnlyTool 的声明才成立
                     var neededWarmth = PawnApparelGenerator.CalculateNeededWarmth(
                         pawn, pawn.Map.TileInfo.tile, GenLocalDate.Twelfth(pawn));
-                    NeededWarmthField?.SetValue(null, neededWarmth);
-
-                    // 计算当前穿戴衣物的原始评分（供 ApparelScoreGain 做替换比较）
+                    var savedWarmth = NeededWarmthField?.GetValue(null);
+                    var sharedWornScores = WornScoresField?.GetValue(null) as List<float>;
+                    var savedWornScores = sharedWornScores != null ? new List<float>(sharedWornScores) : null;
                     var wornApparel = pawn.apparel.WornApparel;
-                    var wornScores = new List<float>();
-                    if (WornScoresField != null)
-                    {
-                        if (WornScoresField.GetValue(null) is List<float> shared)
-                        {
-                            shared.Clear();
-                            wornScores = shared;
-                        }
-                    }
-                    foreach (var worn in wornApparel)
-                        wornScores.Add(JobGiver_OptimizeApparel.ApparelScoreRaw(pawn, worn));
-
-                    // 收集地图上所有可用衣物
                     var candidates = new List<(Apparel apparel, float score)>();
-                    var tmpList = new List<Thing>();
-                    map.listerThings.GetAllThings(tmpList, ThingRequestGroup.Apparel, null, true);
 
-                    // 同时检查搬运目的地中的衣物
-                    foreach (var haulSource in map.haulDestinationManager.AllHaulSourcesListForReading)
+                    try
                     {
-                        foreach (var thing in haulSource.GetDirectlyHeldThings())
+                        NeededWarmthField?.SetValue(null, neededWarmth);
+
+                        // 计算当前穿戴衣物的原始评分（供 ApparelScoreGain 做替换比较）
+                        var wornScores = sharedWornScores ?? new List<float>();
+                        if (sharedWornScores != null) sharedWornScores.Clear();
+                        foreach (var worn in wornApparel)
+                            wornScores.Add(JobGiver_OptimizeApparel.ApparelScoreRaw(pawn, worn));
+
+                        // 收集地图上所有可用衣物
+                        var tmpList = new List<Thing>();
+                        map.listerThings.GetAllThings(tmpList, ThingRequestGroup.Apparel, null, true);
+
+                        // 同时检查搬运目的地中的衣物
+                        foreach (var haulSource in map.haulDestinationManager.AllHaulSourcesListForReading)
                         {
-                            if (thing is Apparel)
-                                tmpList.Add(thing);
+                            foreach (var thing in haulSource.GetDirectlyHeldThings())
+                            {
+                                if (thing is Apparel)
+                                    tmpList.Add(thing);
+                            }
+                        }
+
+                        foreach (var t in tmpList)
+                        {
+                            if (t.Fogged()) continue;
+                            if (t is not Apparel ap) continue;
+                            if (ap.IsBurning()) continue;
+
+                            // 着装方案过滤
+                            if (!policy.filter.Allows(ap)) continue;
+
+                            // 性别检查
+                            if (ap.def.apparel.gender != Gender.None && ap.def.apparel.gender != pawn.gender)
+                                continue;
+
+                            // 发育阶段过滤
+                            if (!ap.def.apparel.developmentalStageFilter.Has(pawn.DevelopmentalStage))
+                                continue;
+
+                            // 身体条件
+                            if (!ApparelUtility.HasPartsToWear(pawn, ap.def)) continue;
+
+                            // 生物编码检查
+                            if (CompBiocodable.IsBiocoded(ap) && !CompBiocodable.IsBiocodedFor(ap, pawn))
+                                continue;
+
+                            float score = JobGiver_OptimizeApparel.ApparelScoreGain(pawn, ap, wornScores);
+                            if (score >= -900f) // 排除极端否决项（-1000），保留低分但仍可选
+                                candidates.Add((ap, score));
                         }
                     }
-
-                    foreach (var t in tmpList)
+                    finally
                     {
-                        if (t.Fogged()) continue;
-                        if (t is not Apparel ap) continue;
-                        if (ap.IsBurning()) continue;
-
-                        // 着装方案过滤
-                        if (!policy.filter.Allows(ap)) continue;
-
-                        // 性别检查
-                        if (ap.def.apparel.gender != Gender.None && ap.def.apparel.gender != pawn.gender)
-                            continue;
-
-                        // 发育阶段过滤
-                        if (!ap.def.apparel.developmentalStageFilter.Has(pawn.DevelopmentalStage))
-                            continue;
-
-                        // 身体条件
-                        if (!ApparelUtility.HasPartsToWear(pawn, ap.def)) continue;
-
-                        // 生物编码检查
-                        if (CompBiocodable.IsBiocoded(ap) && !CompBiocodable.IsBiocodedFor(ap, pawn))
-                            continue;
-
-                        float score = JobGiver_OptimizeApparel.ApparelScoreGain(pawn, ap, wornScores);
-                        if (score >= -900f) // 排除极端否决项（-1000），保留低分但仍可选
-                            candidates.Add((ap, score));
+                        if (savedWarmth != null) NeededWarmthField?.SetValue(null, savedWarmth);
+                        if (sharedWornScores != null && savedWornScores != null)
+                        {
+                            sharedWornScores.Clear();
+                            sharedWornScores.AddRange(savedWornScores);
+                        }
                     }
 
                     if (candidates.Count == 0)
@@ -156,7 +166,7 @@ namespace RimWorldMCP.Tools
                         if (wornApparel.Contains(ap))
                             label += " [已穿戴]";
 
-                        sb.AppendLine($"| {rank} | {ap.thingIDNumber} | {label} | {score:F2} | {quality} | {sharp:P0} | {blunt:P0} | {heat:F0}°C | {layer} | ({pos.x},{pos.z}) |");
+                        sb.AppendLine($"| {rank} | {ap.thingIDNumber} | {label} | {score:F2} | {quality} | {sharp:P0} | {blunt:P0} | {heat:P0} | {layer} | ({pos.x},{pos.z}) |");
                     }
 
                     sb.AppendLine();

@@ -9,7 +9,7 @@ namespace RimWorldMCP.Tools
     /// 获取当前 Agent session ID（持久化到存档的后端不透明标识）。
     /// Agent 侧用于跨存档数据隔离。
     /// </summary>
-    public class Tool_GetSessionId : ITool, INoMapRequired
+    public class Tool_GetSessionId : ITool, INoMapRequired, IReadOnlyTool
     {
         public string Name => "get_session_id";
         public string Description => "获取当前游戏的 MCP 会话 ID（持久化到存档的唯一标识）。可用于跨存档的数据隔离。";

@@ -9,7 +9,7 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetWorkTodos : ITool
+    public class Tool_GetWorkTodos : ITool, IReadOnlyTool
     {
         public string Name => "get_work_todos";
         public string Description => "汇总当前地图所有主要待办工作来源：建造、地图标记、工作单、医疗、囚犯、研究、搬运压力和空闲殖民者。用于判断下一步应该安排什么工作。";

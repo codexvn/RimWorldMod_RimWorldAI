@@ -12,7 +12,7 @@ using RimWorldMCP;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_FindEnemies : ITool
+    public class Tool_FindEnemies : ITool, IReadOnlyTool
     {
         public string Name => "find_enemies";
         public string Description => "查找地图上所有敌对目标（含逃跑中状态），并列出每个已征召殖民者可攻击的敌人编号列表。攻击范围覆盖 = 武器射程 + 射速/近战。";

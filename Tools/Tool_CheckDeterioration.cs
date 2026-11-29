@@ -4,7 +4,7 @@ using Verse;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_CheckDeterioration : ITool
+    public class Tool_CheckDeterioration : ITool, IReadOnlyTool
     {
         public string Name => "check_deterioration";
         public string Description => "扫描地图检查物品腐坏和露天耐久降低，跨阈值(20%/50%/70%)时返回警告。可周期调用，内置 6000 tick 扫描间隔和 15000 tick 通知冷却，频繁调用无副作用。";

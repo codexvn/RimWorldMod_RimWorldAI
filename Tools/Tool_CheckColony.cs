@@ -11,7 +11,7 @@ using RimWorldMCP.Helpers;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_CheckColony : ITool
+    public class Tool_CheckColony : ITool, IReadOnlyTool
     {
         public string Name => "check_colony";
         public string Description =>

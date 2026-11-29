@@ -9,7 +9,7 @@ using Verse;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_ListDevices : ITool
+    public class Tool_ListDevices : ITool, IReadOnlyTool
     {
         public string Name => "list_devices";
         public string Description => "列出/搜索地图上的设备，支持按关键字、defName、Comp、action_id 和 UI 命令过滤，返回设备 ID 与可用操作摘要。";
@@ -91,7 +91,7 @@ namespace RimWorldMCP.Tools
 
                         if (hasUi)
                         {
-                            var commands = DeviceToolHelper.GetDeviceCommands(new List<Thing> { thing });
+                            var commands = DeviceToolHelper.GetDeviceCommandsRestoringSelection(new List<Thing> { thing });
                             if (commands.Count == 0) continue;
                         }
                         devices.Add(thing);
@@ -114,7 +114,7 @@ namespace RimWorldMCP.Tools
                     sb.AppendLine("|---:|---|---|---|---|---|---|");
                     foreach (var thing in paged)
                     {
-                        var ui = hasUi || DeviceToolHelper.GetDeviceCommands(new List<Thing> { thing }).Count > 0;
+                        var ui = hasUi || DeviceToolHelper.GetDeviceCommandsRestoringSelection(new List<Thing> { thing }).Count > 0;
                         var line = DeviceToolHelper.FormatDeviceSummary(thing).TrimEnd('|');
                         sb.AppendLine($"{line}| {DeviceToolHelper.YesNo(ui)} |");
                     }
