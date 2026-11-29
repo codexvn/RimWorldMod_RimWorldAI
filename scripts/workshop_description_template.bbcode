@@ -8,7 +8,7 @@
 
 RimWorld MCP 是一个内嵌于游戏的 MCP（Model Context Protocol）服务器，把 RimWorld 的游戏状态和操作暴露为标准化的 AI 可调用工具。AI 通过 HTTP 连接即可像玩家一样读取游戏状态、下达指令。
 
-本 Mod 本身不包含 AI，需要配合 MCP 客户端使用，例如下方的 RimWorld Agent。
+本 Mod 本身不包含 AI，需要配合任意支持 MCP 的客户端使用，例如 Claude Desktop、Claude Code 等。
 
 [hr]
 
@@ -84,15 +84,6 @@ RimWorld MCP 是一个内嵌于游戏的 MCP（Model Context Protocol）服务�
 [*]订阅并启用本 Mod 与它的依赖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077]Harmony[/url]，启动 RimWorld
 [*]MCP 服务自动运行在 [code]http://localhost:9877[/code]，工具调用走 [code]/mcp[/code]，事件推送走 [code]/sse[/code]；地址与端口可在 Mod 设置中修改
 [*]在 Claude Desktop 或其他 MCP 客户端中配置端点即可开始使用
-[/list]
-
-[hr]
-
-[h2]相关 Mod[/h2]
-
-[list]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3737567709]RimWorld Agent[/url] — AI Colony Runtime，连接 Claude API 自主管理殖民地（推荐）
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3737568694]RimWorld Agent UI[/url] — AI 对话界面，游戏内对话框 + Web 面板（推荐）
 [/list]
 
 [hr]

@@ -6,7 +6,7 @@
 
 RimWorld MCP 是一个后台服务 Mod，它在游戏内启动一个 MCP (Model Context Protocol) 服务器，将游戏的几乎所有操作——建造、制造、战斗、医疗、贸易、种植等——暴露为标准化的 AI 工具。AI 可以像玩家一样读取游戏状态、下达指令。
 
-**注意：本 Mod 本身不包含 AI。** 你需要同时订阅 [RimWorld Agent](https://steamcommunity.com/sharedfiles/filedetails/?id=3737567709) 来获得 AI 自主管理能力。
+**注意：本 Mod 本身不包含 AI。** 它通过 MCP 协议向 AI 客户端提供工具，需要用支持 MCP 的客户端（例如 Claude Desktop、Claude Code）连接使用。
 
 ## 功能特性
 
@@ -359,8 +359,3 @@ L01=#1.14D1.14#1
 | 工具 | 中文名 | 说明 |
 | --- | --- | --- |
 | `regenerate_map` | 重新生成地图 | 立即销毁并重新生成当前地图（开发者模式 RegenerateCurrentMap 调试动作） |
-
-## 相关 Mod
-
-- [RimWorld Agent](https://steamcommunity.com/sharedfiles/filedetails/?id=3737567709) — AI 运行时，连接 Claude API 自主管理殖民地
-- [RimWorld Agent UI](https://steamcommunity.com/sharedfiles/filedetails/?id=3737568694) — 游戏内 AI 对话窗口
