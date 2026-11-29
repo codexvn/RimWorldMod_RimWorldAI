@@ -42,5 +42,17 @@ namespace RimWorldMCP
             }
             return true;
         }
+
+        /// <summary>
+        /// 执行者当前不能接受玩家指令的原因，形如「某殖民者 已倒地」「某殖民者 濒死休眠中」；能接受时返回 null。
+        /// 游戏的右键菜单对这两种状态一律拒绝，而 TryTakeOrderedJob 与征召开关都不检查：照发会回报成功却没人执行，
+        /// 濒死休眠者还会被中断休眠。给殖民者下指令的工具都要在产生任何副作用之前用它拒绝，在返回的文字后面接上「，无法……」。
+        /// </summary>
+        public static string? IncapableReason(Pawn pawn)
+        {
+            if (pawn.Downed) return $"{pawn.LabelShort} 已倒地";
+            if (pawn.Deathresting) return $"{pawn.LabelShort} 濒死休眠中";
+            return null;
+        }
     }
 }

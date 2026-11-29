@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorldMCP.Constants;
+using RimWorldMCP.Helpers;
 using Verse;
 
 namespace RimWorldMCP.Harmony
@@ -79,7 +80,8 @@ namespace RimWorldMCP.Harmony
                     EventLevel.Silent => "Silent",
                     _ => "Info"
                 },
-                Summary = n.Type switch
+                // 信件正文与名字带富文本标记，推送前去掉，与工具结果的口径一致
+                Summary = PlainTextHelper.Strip(n.Type switch
                 {
                     NotificationType.Letter => !string.IsNullOrEmpty(n.Text) && n.Text != n.Label
                         ? $"{n.DangerLabel} | {n.Label} — {n.Text}"
@@ -90,7 +92,7 @@ namespace RimWorldMCP.Harmony
                         : $"[{n.PriorityLabel}] {n.Label}",
                     NotificationType.AlertEnd => $"解除: {n.Label}",
                     _ => n.Label ?? n.Text ?? ""
-                },
+                }),
                 Tick = n.Tick
             };
 
@@ -250,6 +252,17 @@ namespace RimWorldMCP.Harmony
                 parts.Add(label);
             }
             return parts.Count > 0 ? string.Join("; ", parts) : "";
+        }
+
+        /// <summary>
+        /// 取走推进开始之前积压的事件并返回它们的文字，同时复位「已有高危事件」标志。
+        /// 两件事必须在同一个动作里做：标志在 Critical 级事件入队、殖民者受击、强制减速三处置真，
+        /// 只清队列不复位的话，推进的第一帧仍会读到残留的标志而被打断，此时队列已空，原因行也写不出是什么事件。
+        /// </summary>
+        public static string DrainBacklog()
+        {
+            HighDangerPending = false;
+            return DrainFormattedSince(0);
         }
 
         /// <summary>取走全部事件并格式化 sinceTick 之后的部分（advance_tick 返回附带）；更早滞留的一并丢弃。</summary>

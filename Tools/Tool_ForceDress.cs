@@ -98,7 +98,7 @@ namespace RimWorldMCP.Tools
             var sb = new System.Text.StringBuilder();
             sb.Append($"已发送 {successList.Count}/{successList.Count + failList.Count} 个穿戴指令: {string.Join(", ", successList)}");
             if (failList.Count > 0) sb.Append($"。失败: {string.Join("; ", failList)}");
-            return ToolResult.Success(sb.ToString());
+            return successList.Count > 0 ? ToolResult.Success(sb.ToString()) : ToolResult.Error(sb.ToString());
         }
 
         private static (bool ok, string msg) ExecuteOne(int doerId, int targetId, int thingId, Pawn? cachedDoer, Pawn? cachedTarget)
@@ -106,6 +106,7 @@ namespace RimWorldMCP.Tools
             var colonists = PawnsFinder.AllMaps_FreeColonistsSpawned;
             Pawn pawn = cachedDoer ?? colonists.FirstOrDefault(c => c.thingIDNumber == doerId);
             if (pawn == null) return (false, $"doer={doerId}: 找不到");
+            if (JobQueueHelper.IncapableReason(pawn) is string incapable) return (false, $"{incapable}，无法拿取衣物");
             Pawn targetPawn = cachedTarget ?? colonists.FirstOrDefault(c => c.thingIDNumber == targetId);
             if (targetPawn == null) return (false, $"target={targetId}: 找不到");
 

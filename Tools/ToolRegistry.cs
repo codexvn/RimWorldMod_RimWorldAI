@@ -224,7 +224,9 @@ namespace RimWorldMCP.Tools
                             MimeType = result.ImageMimeType ?? "image/png"
                         });
                     }
-                    content.Add(new ContentItem { Type = "text", Text = result.Text });
+                    // 游戏文本带着给界面用的富文本标记（品质与人名的颜色、信件里的名字标签），对模型没有用处，只占 token。
+                    // 在结果交给客户端的这最后一处统一去掉，各工具不必各自处理；输出本身就是代码或原值的工具声明 IRawTextTool 豁免
+                    content.Add(new ContentItem { Type = "text", Text = tool is IRawTextTool ? result.Text : PlainTextHelper.Strip(result.Text) });
 
                     return new ToolCallResult
                     {

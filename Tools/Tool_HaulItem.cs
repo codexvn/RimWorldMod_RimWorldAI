@@ -69,6 +69,9 @@ namespace RimWorldMCP.Tools
                     if (pawn == null)
                         return ToolResult.Error($"找不到殖民者 ID={colonistId}");
 
+                    if (JobQueueHelper.IncapableReason(pawn) is string incapable)
+                        return ToolResult.Error($"{incapable}，无法搬运物品。");
+
                     // 查找物品（全局搜索）
                     Thing thing = map.listerThings.AllThings
                         .FirstOrDefault(t => t.thingIDNumber == thingId);

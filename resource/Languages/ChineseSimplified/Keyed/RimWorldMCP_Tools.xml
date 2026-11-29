@@ -8,11 +8,10 @@
   <RimWorldMCP_Tool_toggle_pause>切换暂停</RimWorldMCP_Tool_toggle_pause>
   <RimWorldMCP_Tool_advance_tick>推进时间</RimWorldMCP_Tool_advance_tick>
   <RimWorldMCP_Tool_eval>执行表达式（反射探查）</RimWorldMCP_Tool_eval>
-  <RimWorldMCP_Tool_check_map_loaded>地图加载状态</RimWorldMCP_Tool_check_map_loaded>
   <RimWorldMCP_Tool_get_game_speed>游戏速度</RimWorldMCP_Tool_get_game_speed>
   <RimWorldMCP_Tool_get_mcp_latency>MCP延迟</RimWorldMCP_Tool_get_mcp_latency>
   <RimWorldMCP_Tool_get_session_id>会话ID</RimWorldMCP_Tool_get_session_id>
-  <RimWorldMCP_Tool_get_world_summary>殖民地概况</RimWorldMCP_Tool_get_world_summary>
+  <RimWorldMCP_Tool_set_session_id>设置会话ID</RimWorldMCP_Tool_set_session_id>
 
   <!-- 网格查询 -->
   <RimWorldMCP_Tool_get_tile_detail>坐标详情</RimWorldMCP_Tool_get_tile_detail>
@@ -29,6 +28,7 @@
   <RimWorldMCP_Tool_create_production_bill>新建工作单</RimWorldMCP_Tool_create_production_bill>
   <RimWorldMCP_Tool_get_bills>工作单列表</RimWorldMCP_Tool_get_bills>
   <RimWorldMCP_Tool_manage_bill>管理工作单</RimWorldMCP_Tool_manage_bill>
+  <RimWorldMCP_Tool_list_craftable_gear>可制造装备（分页）</RimWorldMCP_Tool_list_craftable_gear>
 
   <!-- 建造 -->
   <RimWorldMCP_Tool_designate_build>建造蓝图</RimWorldMCP_Tool_designate_build>
@@ -43,12 +43,15 @@
   <RimWorldMCP_Tool_designate_harvest>收割标记</RimWorldMCP_Tool_designate_harvest>
   <RimWorldMCP_Tool_designate_deconstruct>拆除标记</RimWorldMCP_Tool_designate_deconstruct>
   <RimWorldMCP_Tool_designate_clear_plants>清除杂草</RimWorldMCP_Tool_designate_clear_plants>
+  <RimWorldMCP_Tool_designate_remove_floor>拆除地板</RimWorldMCP_Tool_designate_remove_floor>
 
   <!-- 存储/种植 -->
   <RimWorldMCP_Tool_create_stockpile>新建储藏区</RimWorldMCP_Tool_create_stockpile>
   <RimWorldMCP_Tool_create_growing_zone>新建种植区</RimWorldMCP_Tool_create_growing_zone>
   <RimWorldMCP_Tool_set_grower_plant>设置作物</RimWorldMCP_Tool_set_grower_plant>
   <RimWorldMCP_Tool_manage_stockpile_filter>储藏区筛选</RimWorldMCP_Tool_manage_stockpile_filter>
+  <RimWorldMCP_Tool_query_stockpile_filter>查看储藏区筛选</RimWorldMCP_Tool_query_stockpile_filter>
+  <RimWorldMCP_Tool_check_stockpile_for>查物品可入的储藏区</RimWorldMCP_Tool_check_stockpile_for>
   <RimWorldMCP_Tool_delete_zone>删除区域</RimWorldMCP_Tool_delete_zone>
 
   <!-- 装备 -->
@@ -102,9 +105,10 @@
   <RimWorldMCP_Tool_find_pawn>搜索角色</RimWorldMCP_Tool_find_pawn>
   <RimWorldMCP_Tool_find_mineable>搜索矿物</RimWorldMCP_Tool_find_mineable>
   <RimWorldMCP_Tool_get_thing_def>物品定义</RimWorldMCP_Tool_get_thing_def>
+  <RimWorldMCP_Tool_get_thing_stats>物品属性详情</RimWorldMCP_Tool_get_thing_stats>
+  <RimWorldMCP_Tool_list_doors>门清单</RimWorldMCP_Tool_list_doors>
   <RimWorldMCP_Tool_search_thing_def>Wiki搜索</RimWorldMCP_Tool_search_thing_def>
   <RimWorldMCP_Tool_get_structure_layout>建筑布局</RimWorldMCP_Tool_get_structure_layout>
-  <RimWorldMCP_Tool_get_construction_status>建造进度</RimWorldMCP_Tool_get_construction_status>
   <RimWorldMCP_Tool_get_device_info>设备信息</RimWorldMCP_Tool_get_device_info>
   <RimWorldMCP_Tool_execute_device_action>设备操作</RimWorldMCP_Tool_execute_device_action>
   <RimWorldMCP_Tool_list_devices>设备列表</RimWorldMCP_Tool_list_devices>
@@ -124,17 +128,6 @@
   <RimWorldMCP_Tool_get_notifications>通知列表</RimWorldMCP_Tool_get_notifications>
   <RimWorldMCP_Tool_dismiss_notification>关闭通知</RimWorldMCP_Tool_dismiss_notification>
 
-  <!-- Agent 内部工具 -->
-  <RimWorldMCP_Tool_enter_act>进入执行</RimWorldMCP_Tool_enter_act>
-  <RimWorldMCP_Tool_get_skills>领域技能</RimWorldMCP_Tool_get_skills>
-  <RimWorldMCP_Tool_active_skill>加载知识库</RimWorldMCP_Tool_active_skill>
-  <RimWorldMCP_Tool_create_skill>创建技能</RimWorldMCP_Tool_create_skill>
-  <RimWorldMCP_Tool_read_memory>读取记忆</RimWorldMCP_Tool_read_memory>
-  <RimWorldMCP_Tool_update_memory>更新记忆</RimWorldMCP_Tool_update_memory>
-  <RimWorldMCP_Tool_task_create>创建任务</RimWorldMCP_Tool_task_create>
-  <RimWorldMCP_Tool_task_update>更新任务</RimWorldMCP_Tool_task_update>
-  <RimWorldMCP_Tool_task_list>任务列表</RimWorldMCP_Tool_task_list>
-  <RimWorldMCP_Tool_task_get>任务详情</RimWorldMCP_Tool_task_get>
   <!-- 研究 -->
   <RimWorldMCP_Tool_stop_research>停止研究</RimWorldMCP_Tool_stop_research>
   <RimWorldMCP_Tool_get_research_speed>研究速度详情</RimWorldMCP_Tool_get_research_speed>
@@ -149,6 +142,7 @@
   <RimWorldMCP_Tool_expand_zone>扩展区域</RimWorldMCP_Tool_expand_zone>
   <RimWorldMCP_Tool_set_bed_owner_type>设置床位类型</RimWorldMCP_Tool_set_bed_owner_type>
   <RimWorldMCP_Tool_set_temp_control>温度控制</RimWorldMCP_Tool_set_temp_control>
+  <RimWorldMCP_Tool_toggle_door>切换门保持开启</RimWorldMCP_Tool_toggle_door>
 
   <!-- 反馈 -->
   <RimWorldMCP_Tool_submit_feedback>提交反馈</RimWorldMCP_Tool_submit_feedback>
@@ -160,6 +154,9 @@
   <!-- 地图 -->
   <RimWorldMCP_Tool_regenerate_map>重新生成地图</RimWorldMCP_Tool_regenerate_map>
   <RimWorldMCP_Tool_restart_game>重新开始游戏</RimWorldMCP_Tool_restart_game>
+  <RimWorldMCP_Tool_load_game>加载存档</RimWorldMCP_Tool_load_game>
+  <RimWorldMCP_Tool_restart_process>重启游戏进程</RimWorldMCP_Tool_restart_process>
+  <RimWorldMCP_Tool_list_saves>存档列表（分页）</RimWorldMCP_Tool_list_saves>
 
   <!-- 腐坏追踪 -->
   <RimWorldMCP_Tool_check_deterioration>检查物品腐化</RimWorldMCP_Tool_check_deterioration>
@@ -189,5 +186,10 @@
   <RimWorldMCP_Tool_list_quests>任务列表（分页）</RimWorldMCP_Tool_list_quests>
   <RimWorldMCP_Tool_list_construction>建造进度</RimWorldMCP_Tool_list_construction>
   <RimWorldMCP_Tool_accept_quest>接受任务</RimWorldMCP_Tool_accept_quest>
+
+  <!-- UI 检查与操作（DevTools 式） -->
+  <RimWorldMCP_Tool_ui_snapshot>UI快照</RimWorldMCP_Tool_ui_snapshot>
+  <RimWorldMCP_Tool_ui_click>点击UI控件</RimWorldMCP_Tool_ui_click>
+  <RimWorldMCP_Tool_ui_set_value>设置UI控件值</RimWorldMCP_Tool_ui_set_value>
 
 </LanguageData>

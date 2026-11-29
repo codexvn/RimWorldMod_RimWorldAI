@@ -6,6 +6,7 @@ using System.Text.Json;
 using Verse;
 using RimWorld;
 using RimWorldMCP.Constants;
+using RimWorldMCP.Helpers;
 
 namespace RimWorldMCP
 {
@@ -53,11 +54,12 @@ namespace RimWorldMCP
             return s;
         }
 
+        /// <summary>推送用的事件内容。文本在序列化之前去掉富文本标记，与工具结果的口径一致。</summary>
         public static object ToPayload(CombatSummary s) => new
         {
             type = "combat",
             attack_type = s.Type,
-            text = s.Text,
+            text = PlainTextHelper.Strip(s.Text),
             tick = s.Tick
         };
 
@@ -67,8 +69,10 @@ namespace RimWorldMCP
             var sb = new StringBuilder();
             sb.AppendLine();
             sb.AppendLine("### 战斗日志");
+            // LogEntry 记的是绝对 tick，与同一份结果里「游戏状态」一节的游戏 tick 不是同一个口径，换成游戏 tick
+            int gameStartAbsTick = Find.TickManager.gameStartAbsTick;
             foreach (var s in summaries)
-                sb.AppendLine($"- (Tick {s.Tick}) {s.Text}");
+                sb.AppendLine($"- (Tick {s.Tick - gameStartAbsTick}) {s.Text}");
             return sb.ToString().TrimEnd();
         }
 

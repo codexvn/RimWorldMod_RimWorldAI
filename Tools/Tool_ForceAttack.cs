@@ -110,6 +110,9 @@ namespace RimWorldMCP.Tools
                             if (target == null) { failList.Add($"{pawn.LabelShort}: 找不到目标 ID={targetId}"); continue; }
                             if (target.Dead || target.Destroyed) { failList.Add($"{pawn.LabelShort}: 目标 {target.LabelShort} 已死"); continue; }
 
+                            // 放在自动征召之前拒绝：征召开关不检查这两种状态，否则倒地者会被标成已征召
+                            if (JobQueueHelper.IncapableReason(pawn) is string incapable) { failList.Add($"{incapable}，无法攻击"); continue; }
+
                             // 自动征召 + 自由开火
                             if (pawn.drafter != null)
                             {
@@ -152,7 +155,7 @@ namespace RimWorldMCP.Tools
                     sb.Append($"已发送 {successList.Count}/{successList.Count + failList.Count} 个攻击指令: {string.Join(", ", successList)}");
                     if (failList.Count > 0)
                         sb.Append($"。失败: {string.Join("; ", failList)}");
-                    return ToolResult.Success(sb.ToString());
+                    return successList.Count > 0 ? ToolResult.Success(sb.ToString()) : ToolResult.Error(sb.ToString());
                 }
                 catch (Exception ex)
                 {

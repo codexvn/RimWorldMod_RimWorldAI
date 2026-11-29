@@ -9,7 +9,7 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_CheckStockpileFor : ITool
+    public class Tool_CheckStockpileFor : ITool, IReadOnlyTool
     {
         public string Name => "check_stockpile_for";
         public string Description => "检查指定物品符合哪些储藏区的条件。输入物品名称（中文/defName），列出地图上所有储藏区的允许状态和优先级。";
@@ -31,7 +31,8 @@ namespace RimWorldMCP.Tools
 
             var itemName = jItem.GetString()!;
 
-            return await Task.Run(() =>
+            // 储藏区列表与筛选设置由主线程增删，读取必须调度到主线程，不能放到线程池上与主线程并发
+            return await McpCommandQueue.DispatchAsync(() =>
             {
                 try
                 {

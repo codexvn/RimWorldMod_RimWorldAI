@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using RimWorldMCP.Constants;
+using RimWorldMCP.Helpers;
 using Verse;
 using RimWorld;
 
@@ -89,7 +90,8 @@ namespace RimWorldMCP.Tools
                     items = newNotified.Select(i => new
                     {
                         id = i.ThingID,
-                        label = i.Label,
+                        // 物品名称带品质的颜色标记，推送前去掉，与工具结果的口径一致
+                        label = PlainTextHelper.Strip(i.Label),
                         pos_x = i.PosX,
                         pos_z = i.PosZ,
                         pct = i.DegradationPct,

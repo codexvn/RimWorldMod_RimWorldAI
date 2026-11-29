@@ -94,7 +94,7 @@ namespace RimWorldMCP.Tools
             var sb = new System.Text.StringBuilder();
             sb.Append($"已发送 {successList.Count}/{successList.Count + failList.Count} 个装备指令: {string.Join(", ", successList)}");
             if (failList.Count > 0) sb.Append($"。失败: {string.Join("; ", failList)}");
-            return ToolResult.Success(sb.ToString());
+            return successList.Count > 0 ? ToolResult.Success(sb.ToString()) : ToolResult.Error(sb.ToString());
         }
 
         private static (bool ok, string msg) ExecuteOne(int colonistId, int thingId, Pawn? cachedPawn)
@@ -102,6 +102,7 @@ namespace RimWorldMCP.Tools
             var colonists = PawnsFinder.AllMaps_FreeColonistsSpawned;
             Pawn pawn = cachedPawn ?? colonists.FirstOrDefault(c => c.thingIDNumber == colonistId);
             if (pawn == null) return (false, $"col={colonistId}: 找不到");
+            if (JobQueueHelper.IncapableReason(pawn) is string incapable) return (false, $"{incapable}，无法装备");
 
             Map map = Find.CurrentMap;
             if (map == null) return (false, $"col={colonistId}: 无地图");

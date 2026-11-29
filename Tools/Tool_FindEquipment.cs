@@ -9,8 +9,14 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_FindEquipment : ITool
+    public class Tool_FindEquipment : ITool, IReadOnlyTool
     {
+        /// <summary>type 参数的全部合法取值。参数定义里的枚举与运行期校验共用这一份清单。</summary>
+        private static readonly string[] EquipTypes = { "all", "ranged", "melee", "apparel", "armor" };
+
+        /// <summary>min_quality 参数的全部合法取值（品质由低到高），直接取自游戏的枚举</summary>
+        private static readonly string[] QualityNames = Enum.GetNames(typeof(QualityCategory));
+
         public string Name => "find_equipment";
         public string Description => "搜索地图上所有可用的武器和衣物装备，按类型和品质分组，用于装备升级决策。";
 
@@ -19,8 +25,19 @@ namespace RimWorldMCP.Tools
             type = "object",
             properties = new
             {
-                type = new { type = "string", description = "装备类型: all / ranged / melee / apparel / armor" },
-                min_quality = new { type = "string", description = "最低品质: Awful / Poor / Normal / Good / Excellent / Masterwork / Legendary" },
+                type = new
+                {
+                    type = "string",
+                    description = "装备类型: all=全部 / ranged=远程武器 / melee=近战武器 / apparel=衣物（含护甲） / armor=护甲（利刃或钝击护甲大于 0 的衣物）",
+                    @enum = EquipTypes,
+                    @default = EquipTypes[0]
+                },
+                min_quality = new
+                {
+                    type = "string",
+                    description = $"最低品质（可选），从低到高: {string.Join(" / ", QualityNames)}",
+                    @enum = QualityNames
+                },
                 page = new { type = "integer", description = "页码（1起始），默认1", @default = 1 },
                 page_size = new { type = "integer", description = "每页条数，默认30，最大50", @default = 30 }
             }
@@ -28,16 +45,27 @@ namespace RimWorldMCP.Tools
 
         public async Task<ToolResult> ExecuteAsync(JsonElement? args)
         {
-            var equipType = "all";
+            var equipType = EquipTypes[0];
             var minQuality = QualityCategory.Awful;
             int page = 1, pageSize = 30;
 
             if (args != null)
             {
-                if (args.Value.TryGetProperty("type", out var jType) && jType.ValueKind == JsonValueKind.String)
-                    equipType = jType.GetString()?.ToLowerInvariant() ?? "all";
-                if (args.Value.TryGetProperty("min_quality", out var jQ) && jQ.ValueKind == JsonValueKind.String)
-                    Enum.TryParse(jQ.GetString(), true, out minQuality);
+                // 过滤条件传了就必须是合法值：静默回退成「不过滤」会让调用方把全部装备当成筛选结果
+                if (args.Value.TryGetProperty("type", out var jType) && jType.ValueKind != JsonValueKind.Null)
+                {
+                    equipType = jType.ValueKind == JsonValueKind.String ? jType.GetString()?.ToLowerInvariant() ?? "" : "";
+                    if (!EquipTypes.Contains(equipType))
+                        return ToolResult.Error($"type 必须是以下字符串之一: {string.Join(", ", EquipTypes)}");
+                }
+                if (args.Value.TryGetProperty("min_quality", out var jQ) && jQ.ValueKind != JsonValueKind.Null)
+                {
+                    bool parsed = jQ.ValueKind == JsonValueKind.String
+                                  && Enum.TryParse(jQ.GetString(), true, out minQuality)
+                                  && Enum.IsDefined(typeof(QualityCategory), minQuality);
+                    if (!parsed)
+                        return ToolResult.Error($"min_quality 必须是以下字符串之一: {string.Join(", ", QualityNames)}");
+                }
             }
             if (args?.TryGetProperty("page", out var jp) == true) page = Math.Max(1, jp.GetInt32());
             if (args?.TryGetProperty("page_size", out var jps) == true) pageSize = Math.Max(1, Math.Min(50, jps.GetInt32()));
@@ -79,7 +107,7 @@ namespace RimWorldMCP.Tools
                         if (equipType == "ranged" && !t.def.IsRangedWeapon) continue;
                         if (equipType == "melee" && !t.def.IsMeleeWeapon) continue;
                         if (equipType == "apparel" && !isApparel) continue;
-                        if (equipType == "armor" && !isApparel) continue;
+                        if (equipType == "armor" && !IsArmor(t)) continue;
 
                         // 品质过滤
                         var compQuality = t.TryGetComp<CompQuality>();
@@ -102,6 +130,11 @@ namespace RimWorldMCP.Tools
 
                     // 分页
                     int total = items.Count;
+                    // 分类合计必须按全部筛选结果统计：下方三个分组列表只装当前页，页数多时不能代表总量
+                    int rangedTotal = items.Count(t => t.def.IsRangedWeapon);
+                    int meleeTotal = items.Count(t => t.def.IsMeleeWeapon
+                        || (!t.def.IsRangedWeapon && !t.def.IsApparel && t.HasComp<CompEquippable>()));
+                    int apparelTotal = items.Count(t => t.def.IsApparel);
                     var paged = items.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
                     // 分组输出
@@ -180,7 +213,7 @@ namespace RimWorldMCP.Tools
                     // 护甲/衣物
                     if (apparelItems.Count > 0 && (equipType == "all" || equipType == "apparel" || equipType == "armor"))
                     {
-                        sb.AppendLine("### 护甲/衣物");
+                        sb.AppendLine(equipType == "armor" ? "### 护甲" : "### 护甲/衣物");
                         sb.AppendLine();
                         sb.AppendLine("| ID | 名称 | 品质 | 利刃 | 钝击 | 热能 | 覆盖 | 层 | 位置 |");
                         sb.AppendLine("|----|------|------|------|------|------|------|----|------|");
@@ -203,7 +236,7 @@ namespace RimWorldMCP.Tools
                     // 总结
                     sb.AppendLine("### 装备升级建议");
                     sb.AppendLine();
-                    sb.AppendLine($"共找到 {total} 件可用装备：远程 {rangedWeapons.Count} / 近战 {meleeWeapons.Count} / 护甲 {apparelItems.Count}");
+                    sb.AppendLine($"共找到 {total} 件可用装备：远程 {rangedTotal} / 近战 {meleeTotal} / 衣物 {apparelTotal}");
                     sb.AppendLine("使用 `equip_pawn(colonist_id=N, thing_id=<ID>)` 逐人装备，优先给无武器的殖民者配最高品质装备。");
 
                     if (total > pageSize)
@@ -221,6 +254,13 @@ namespace RimWorldMCP.Tools
                 }
                 catch (Exception ex) { return ToolResult.Error($"搜索装备失败: {ex.Message}"); }
             });
+        }
+
+        /// <summary>游戏没有「护甲」标志位，服装只靠护甲属性区分，因此以利刃或钝击护甲是否大于 0 作为判据</summary>
+        private static bool IsArmor(Thing t)
+        {
+            return t.GetStatValue(StatDefOf.ArmorRating_Sharp, true, -1) > 0f
+                || t.GetStatValue(StatDefOf.ArmorRating_Blunt, true, -1) > 0f;
         }
 
         private static string FormatQuality(Thing t)

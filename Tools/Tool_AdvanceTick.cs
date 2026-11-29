@@ -277,6 +277,7 @@ namespace RimWorldMCP.Tools
             // 的话 await 之后的代码会内联回游戏主线程执行
             var tcs = new TaskCompletionSource<ToolResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 
+            string backlogEvents = "";
             await McpCommandQueue.DispatchAsync<object>(() =>
             {
                 var tm = Find.TickManager;
@@ -289,6 +290,11 @@ namespace RimWorldMCP.Tools
                 int target = tm.TicksGame + ticks;
                 int startTick = tm.TicksGame;
                 var savedSpeed = tm.CurTimeSpeed;
+
+                // 推进开始之前积压的事件不属于本次推进。不清掉的话，ProcessPending 的第一帧就会把它们当成本次推进
+                // 期间的事件，在第 0 tick 就打断推进；这个队列又只有本工具消费，直接丢掉就再没有机会报告给模型，
+                // 所以取出来随本次结果带回。同一次调用还会复位高危标志，否则殖民者受击这类不入队的标志会留下同样的打断
+                backlogEvents = Harmony.NotificationBus.DrainBacklog();
 
                 var idleIds = new HashSet<int>();
                 var currentMap = Find.CurrentMap;
@@ -315,7 +321,10 @@ namespace RimWorldMCP.Tools
                 return null!;
             });
 
-            return await tcs.Task;
+            var result = await tcs.Task;
+            if (!string.IsNullOrEmpty(backlogEvents))
+                result.Text = $"## 推进开始前积压的事件（未打断本次推进）\n{backlogEvents}\n\n{result.Text}";
+            return result;
         }
         public (int minX, int minZ, int maxX, int maxZ)? GetTargetRange(JsonElement? args) => null;
     }

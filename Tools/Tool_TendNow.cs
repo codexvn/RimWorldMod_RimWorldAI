@@ -57,6 +57,9 @@ namespace RimWorldMCP.Tools
                     if (doctor == null)
                         return ToolResult.Error($"找不到医生殖民者 ID={doctorId}");
 
+                    if (JobQueueHelper.IncapableReason(doctor) is string incapable)
+                        return ToolResult.Error($"{incapable}，无法执行治疗。");
+
                     Map map = Find.CurrentMap;
                     if (map == null)
                         return ToolResult.Error("没有当前地图。");

@@ -9,7 +9,7 @@ using RimWorld;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_QueryStockpileFilter : ITool
+    public class Tool_QueryStockpileFilter : ITool, IReadOnlyTool
     {
         public string Name => "query_stockpile_filter";
         public string Description => "查询储藏区的筛选规则，以树形结构展示允许/禁止的物品分类。支持按需展开层级或搜索过滤。同时显示所有可用优先级和当前优先级。路径段支持中文 label 和 defName。";
@@ -72,7 +72,8 @@ namespace RimWorldMCP.Tools
             var expandSet = expandPaths;
             var searchLower = searchText.ToLowerInvariant();
 
-            return await Task.Run(() =>
+            // 储藏区列表与筛选设置由主线程增删，读取必须调度到主线程，不能放到线程池上与主线程并发
+            return await McpCommandQueue.DispatchAsync(() =>
             {
                 try
                 {

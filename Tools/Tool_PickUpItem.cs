@@ -56,6 +56,9 @@ namespace RimWorldMCP.Tools
                     if (pawn == null)
                         return ToolResult.Error($"找不到殖民者 ID={colonistId}");
 
+                    if (JobQueueHelper.IncapableReason(pawn) is string incapable)
+                        return ToolResult.Error($"{incapable}，无法拾取物品。");
+
                     Map map = Find.CurrentMap;
                     if (map == null)
                         return ToolResult.Error("没有当前地图。");

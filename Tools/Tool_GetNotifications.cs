@@ -7,7 +7,7 @@ using Verse;
 
 namespace RimWorldMCP.Tools
 {
-    public class Tool_GetNotifications : ITool, INoMapRequired
+    public class Tool_GetNotifications : ITool, INoMapRequired, IReadOnlyTool
     {
         public string Name => "get_notifications";
         public string Description => "列出当前游戏内所有未关闭的信件通知（Letter），以及活跃警报。用于查看需要处理的游戏事件。";
@@ -20,7 +20,13 @@ namespace RimWorldMCP.Tools
             properties = new { }
         });
 
-        public Task<ToolResult> ExecuteAsync(JsonElement? args)
+        public async Task<ToolResult> ExecuteAsync(JsonElement? args)
+        {
+            // LetterStack 的列表由主线程每帧迭代与增删，读取必须与主线程的增删互斥，否则会读到半截状态或直接抛异常
+            return await McpCommandQueue.DispatchAsync(Execute);
+        }
+
+        private static ToolResult Execute()
         {
             var sb = new StringBuilder();
             var letters = Find.LetterStack.LettersListForReading;
@@ -62,7 +68,7 @@ namespace RimWorldMCP.Tools
             if (letters.Count == 0 && alerts.Count == 0)
                 sb.AppendLine("无任何通知或警报。");
 
-            return Task.FromResult(ToolResult.Success(sb.ToString().TrimEnd()));
+            return ToolResult.Success(sb.ToString().TrimEnd());
         }
     }
 }

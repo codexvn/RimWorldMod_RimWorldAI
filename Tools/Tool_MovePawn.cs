@@ -78,6 +78,8 @@ namespace RimWorldMCP.Tools
                             }
                             if (pawn == null) { failList.Add($"col={colonistId}: 找不到"); continue; }
 
+                            if (JobQueueHelper.IncapableReason(pawn) is string incapable) { failList.Add($"{incapable}，无法移动"); continue; }
+
                             if (posX < 0 || posX >= map.Size.x || posY < 0 || posY >= map.Size.z)
                             { failList.Add($"{pawn.LabelShort}: 坐标({posX},{posY})出界"); continue; }
 
@@ -103,7 +105,7 @@ namespace RimWorldMCP.Tools
                     sb.Append($"已发送 {successList.Count}/{successList.Count + failList.Count} 个移动指令: {string.Join(", ", successList)}");
                     if (failList.Count > 0)
                         sb.Append($"。失败: {string.Join("; ", failList)}");
-                    return ToolResult.Success(sb.ToString());
+                    return successList.Count > 0 ? ToolResult.Success(sb.ToString()) : ToolResult.Error(sb.ToString());
                 }
                 catch (Exception ex)
                 {

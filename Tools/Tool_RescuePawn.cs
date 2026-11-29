@@ -45,6 +45,9 @@ namespace RimWorldMCP.Tools
                     if (pawn == null)
                         return ToolResult.Error($"找不到执行救援的殖民者 ID={doerId}");
 
+                    if (JobQueueHelper.IncapableReason(pawn) is string incapable)
+                        return ToolResult.Error($"{incapable}，无法执行救援。");
+
                     Map map = Find.CurrentMap;
                     if (map == null)
                         return ToolResult.Error("没有当前地图。");
