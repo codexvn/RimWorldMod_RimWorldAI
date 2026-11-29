@@ -50,7 +50,9 @@ namespace RimWorldMCP
 
             sb.AppendLine("## 殖民地概况");
             sb.AppendLine($"- {BuildPauseStatus()}");
-            sb.AppendLine($"- 地图: {map?.Tile ?? -1} | 大小: {map?.Size.x ?? 0}x{map?.Size.z ?? 0} | 时间: {GameTimeHelper.CurrentTime()}");
+            sb.AppendLine(map != null
+                ? $"- 地图: {map.Tile} | 大小: {map.Size.x}x{map.Size.z} | 时间: {GameTimeHelper.CurrentTime()}"
+                : $"- 地图: 尚未进入地图（世界地图界面或地图加载中）| 时间: {GameTimeHelper.CurrentTime()}");
 
             int freeColonists = colonists.Count;
             var prisoners = PawnsFinder.AllMaps_PrisonersOfColony;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using RimWorld;
 using RimWorldMCP.Constants;
 using RimWorldMCP.Harmony;
+using RimWorldMCP.Helpers;
 using RimWorldMCP.MapRendering;
 using RimWorldMCP.Tools;
 using Verse;
@@ -26,6 +27,8 @@ namespace RimWorldMCP
             TrappedColonistTracker.Reset();
             Tool_TradeExecute.ClearCache();
             NotificationBus.Reset();
+            GameLoadWaiter.NotifyGameReady();
+            PauseIfRequested();
             StartMcpSession();
         }
 
@@ -38,7 +41,24 @@ namespace RimWorldMCP
             TrappedColonistTracker.Reset();
             Tool_TradeExecute.ClearCache();
             NotificationBus.Reset();
+            GameLoadWaiter.NotifyGameReady();
+            PauseIfRequested();
             StartMcpSession();
+        }
+
+        /// <summary>
+        /// 加载完成回调内执行：MCP 发起的加载完成后按请求置暂停。此时在读档长事件收尾段、屏幕淡入开始之前，
+        /// TickManager 的控制门通过；之后再从等待器侧写速度会遇到淡入期间的 PlayerHasControl=false 而被静默拒绝。
+        /// </summary>
+        private static void PauseIfRequested()
+        {
+            if (!GameLoadPause.Consume())
+                return;
+            var tickManager = Find.TickManager;
+            if (tickManager == null)
+                return;
+            tickManager.CurTimeSpeed = TimeSpeed.Paused;
+            McpLog.Info("加载完成：已按请求将游戏置为暂停");
         }
 
         public override void ExposeData()

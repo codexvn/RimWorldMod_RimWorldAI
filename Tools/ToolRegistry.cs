@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using RimWorldMCP.Harmony;
+using RimWorldMCP.Helpers;
 using RimWorldMCP.MapRendering;
 using SimpleMspServer.Mcp;
 using Verse;
@@ -121,16 +122,17 @@ namespace RimWorldMCP.Tools
             }).OrderBy(t => t.Name).ToList();
         }
 
+        /// <summary>
+        /// 只读标注以工具自己声明的 IReadOnlyTool 为准，不按名称前缀推断：名称像查询的工具也可能改动状态，例如 eval。
+        /// 只读工具在 McpServiceHost.BuildToolList 里显式输出 destructiveHint=false：
+        /// 协议默认值是 true，不显式声明会被严格客户端当成破坏性操作。
+        /// </summary>
         private static ToolAnnotations? GetAnnotations(ITool tool)
         {
-            var readOnly = tool.Name.StartsWith("get_") || tool.Name.StartsWith("list_");
-            var destructive = !readOnly;
-            var requiresAdvance = tool is IRequiresAdvanceTick;
             return new ToolAnnotations
             {
-                ReadOnlyHint = readOnly,
-                DestructiveHint = destructive,
-                RequiresAdvanceHint = requiresAdvance,
+                ReadOnlyHint = tool is IReadOnlyTool,
+                RequiresAdvanceHint = tool is IRequiresAdvanceTick,
             };
         }
 
@@ -155,6 +157,21 @@ namespace RimWorldMCP.Tools
             {
                 try
                 {
+                    // 状态预检都在 DispatchAsync 之前拦截，防止主线程不可用时卡死。
+                    // 判断必须先看游戏再看地图：Find.CurrentMap 在没有游戏时同样为空，顺序反了「游戏未启动」就永远走不到。
+                    // INoMapRequired 的工具不在这里拦截，其中一部分不依赖主线程，在主菜单下也能工作。
+                    if (!(tool is INoMapRequired) && Current.Game == null)
+                    {
+                        return new ToolCallResult
+                        {
+                            Content = new List<ContentItem>
+                            {
+                                new() { Type = "text", Text = McpCommandQueue.GameNotStartedMessage }
+                            },
+                            IsError = true
+                        };
+                    }
+
                     // 地图加载守卫（Find.CurrentMap 是简单字段读取，线程安全无需 DispatchAsync）
                     if (!(tool is INoMapRequired) && Find.CurrentMap == null)
                     {
@@ -162,20 +179,7 @@ namespace RimWorldMCP.Tools
                         {
                             Content = new List<ContentItem>
                             {
-                                new() { Type = "text", Text = "当前没有已加载的地图，请先加载游戏存档或开始新游戏。" }
-                            },
-                            IsError = true
-                        };
-                    }
-
-                    // 游戏状态预检：在所有 DispatchAsync 之前拦截，防止主线程不可用时卡死
-                    if (!(tool is INoMapRequired) && Current.Game == null)
-                    {
-                        return new ToolCallResult
-                        {
-                            Content = new List<ContentItem>
-                            {
-                                new() { Type = "text", Text = "游戏未启动（当前在主菜单）。请先开始新游戏或加载存档。" }
+                                new() { Type = "text", Text = "当前不在地图内（世界地图界面或地图加载中），请先进入殖民地地图。" }
                             },
                             IsError = true
                         };
@@ -208,15 +212,34 @@ namespace RimWorldMCP.Tools
                             });
                     }
 
-                    var result = await tool.ExecuteAsync(args);
+                    var result = await ExecuteToolAsync(tool, args);
+
+                    var content = new List<ContentItem>();
+                    if (result.ImageData is { Length: > 0 })
+                    {
+                        content.Add(new ContentItem
+                        {
+                            Type = "image",
+                            Data = Convert.ToBase64String(result.ImageData),
+                            MimeType = result.ImageMimeType ?? "image/png"
+                        });
+                    }
+                    content.Add(new ContentItem { Type = "text", Text = result.Text });
 
                     return new ToolCallResult
                     {
-                        Content = new List<ContentItem>
-                        {
-                            new() { Type = "text", Text = result.Text }
-                        },
+                        Content = content,
                         IsError = result.IsError
+                    };
+                }
+                catch (MainThreadUnavailableException ex)
+                {
+                    // 停在主菜单是可预期的状态，直接把原因原样告知即可；仍记一条调试日志，意外触发时留得下痕迹
+                    McpLog.Debug($"[ToolRegistry] 主菜单下调度被拒绝 ({name}): {FormatExceptionChain(ex)}");
+                    return new ToolCallResult
+                    {
+                        Content = new List<ContentItem> { new() { Type = "text", Text = ex.Message } },
+                        IsError = true
                     };
                 }
                 catch (Exception ex)
@@ -226,7 +249,7 @@ namespace RimWorldMCP.Tools
                     {
                         Content = new List<ContentItem>
                         {
-                            new() { Type = "text", Text = $"Tool 执行异常: {ex.GetType().Name}: {ex.Message}" }
+                            new() { Type = "text", Text = $"Tool 执行异常: {FormatExceptionChain(ex)}" }
                         },
                         IsError = true
                     };
@@ -249,12 +272,37 @@ namespace RimWorldMCP.Tools
             finally { _gate.Release(); }
         }
 
-        private static string FormatExceptionChain(Exception ex)
+        /// <summary>
+        /// 把异常及其内层异常格式化成一行，供日志与错误文本共用。
+        /// AggregateException 的内层逐个展开（至少第一层，含各自的 InnerException 链）——
+        /// 主线程调度等经 Task 的路径抛出的多是它，只看外层 Message（「One or more errors occurred.」）定位不到真实出错点。
+        /// </summary>
+        internal static string FormatExceptionChain(Exception ex)
         {
             var message = $"{ex.GetType().Name}: {ex.Message}";
+            if (ex is AggregateException aggregate)
+            {
+                for (int i = 0; i < aggregate.InnerExceptions.Count; i++)
+                    message += $" ║ 内层{i + 1}: {FormatExceptionChain(aggregate.InnerExceptions[i])}";
+                return message;
+            }
             for (var inner = ex.InnerException; inner != null; inner = inner.InnerException)
                 message += $" ← {inner.GetType().Name}: {inner.Message}";
             return message;
+        }
+
+        /// <summary>
+        /// 执行工具本体。标了 IAvailableInMainMenu 的工具在一个允许主菜单调度的作用域内执行：
+        /// 它内部发起的 McpCommandQueue.DispatchAsync 在游戏停在主菜单时也照常入队，而不是立即失败。
+        /// 其余工具不打开这个作用域，它们在主菜单下的调度会抛 MainThreadUnavailableException。
+        /// </summary>
+        private static async Task<ToolResult> ExecuteToolAsync(ITool tool, JsonElement? args)
+        {
+            if (tool is not IAvailableInMainMenu)
+                return await tool.ExecuteAsync(args);
+
+            using var _ = McpCommandQueue.AllowDispatchInMainMenu();
+            return await tool.ExecuteAsync(args);
         }
     }
 }

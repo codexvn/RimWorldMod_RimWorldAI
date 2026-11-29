@@ -279,7 +279,9 @@ namespace SimpleMspServer
                         var r = await ExecuteAsync(req.Params!.Name, je);
                         return new CallToolResult
                         {
-                            Content = r.Content.Select(c => (ContentBlock)new TextContentBlock { Text = c.Text }).ToList(),
+                            Content = r.Content.Select(c => (ContentBlock)(c.Type == "image" && c.Data != null
+                                ? new ImageContentBlock { Data = Encoding.UTF8.GetBytes(c.Data), MimeType = c.MimeType ?? "image/png" }
+                                : new TextContentBlock { Text = c.Text })).ToList(),
                             IsError = r.IsError
                         };
                     },
@@ -336,9 +338,21 @@ namespace SimpleMspServer
 
         // ===== Tool 路由 =====
 
+        /// <summary>
+        /// 把各 provider 的工具定义转成 SDK 的 Tool。只读工具显式输出 readOnlyHint=true 与 destructiveHint=false：
+        /// 协议里 destructiveHint 的默认值是 true，不显式置 false 会被严格客户端当成破坏性操作。
+        /// 非只读工具不输出标注，各 hint 走协议默认值。
+        /// </summary>
         private List<Tool> BuildToolList() =>
             _providers.SelectMany(p => p.GetDefinitions()).Select(def => new Tool
-            { Name = def.Name, Description = def.Description, InputSchema = def.InputSchema }).ToList();
+            {
+                Name = def.Name,
+                Description = def.Description,
+                InputSchema = def.InputSchema,
+                Annotations = def.Annotations is { ReadOnlyHint: true }
+                    ? new ModelContextProtocol.Protocol.ToolAnnotations { ReadOnlyHint = true, DestructiveHint = false }
+                    : null
+            }).ToList();
 
         private List<Resource> BuildResourceList() =>
             _providers.SelectMany(p => p.GetResources())

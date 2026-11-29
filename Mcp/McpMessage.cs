@@ -52,6 +52,14 @@ namespace SimpleMspServer.Mcp
 
         [JsonPropertyName("text")]
         public string Text { get; set; } = "";
+
+        [JsonPropertyName("data")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Data { get; set; }
+
+        [JsonPropertyName("mimeType")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? MimeType { get; set; }
     }
 
     // ===== Resource（IToolProvider 接口使用）=====
