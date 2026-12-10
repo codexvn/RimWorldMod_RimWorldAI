@@ -33,10 +33,12 @@ namespace RimWorldMCP.Tools
         /// <summary>游戏写完文件后会短暂占用它，这是搬移的重试次数与每次等待的毫秒数</summary>
         private const int MoveRetries = 8;
         private const int MoveRetryDelayMs = 300;
-        /// <summary>以 mcp_ 开头的 png 文件的搜索模式，清理临时目录与游戏截图目录时都先用它筛一遍</summary>
-        private const string FileNamePattern = "mcp_*.png";
+        /// <summary>游戏截图目录里的文件模式：游戏的原生截帧固定写出 png</summary>
+        private const string GameShotFilePattern = "mcp_*.png";
+        /// <summary>临时目录里成品截图的文件模式</summary>
+        private const string ResultFilePattern = "mcp_*.jpg";
         /// <summary>
-        /// 本工具现在的截图文件名（含扩展名），与 CreateShotFileName 起的名字一一对应。
+        /// 本工具在游戏截图目录里留下的原图文件名（含扩展名），与 CreateShotFileName 起的名字一一对应。
         /// 游戏截图目录是玩家的目录，旧版本的工具和其他工具也往里写过 mcp_ 开头的文件，清理那里时只认这个格式
         /// </summary>
         private static readonly Regex OwnShotFileName = new(@"^mcp_[0-9]{8}_[0-9]{6}_[0-9]{3}(?:_.+)?\.png$", RegexOptions.Compiled);
@@ -51,9 +53,14 @@ namespace RimWorldMCP.Tools
         private const int LeftoverMinAgeSec = 10;
         /// <summary>流程失败后隔多久在后台清理一次游戏截图目录（秒），给迟到的截帧留出落盘的时间</summary>
         private const int LeftoverSweepDelaySec = 30;
-        /// <summary>临时目录里的过期截图</summary>
-        private static readonly FileCleanupRule ExpiredShots =
-            new(ScreenshotDir, FileNamePattern, ToolName, "过期截图");
+        /// <summary>
+        /// 临时目录里的过期截图。成品是 jpg；png 是旧版本工具留下的成品和成品落盘后删除失败的中转文件，一并清理
+        /// </summary>
+        private static readonly FileCleanupRule[] ExpiredShotRules =
+        {
+            new(ScreenshotDir, ResultFilePattern, ToolName, "过期截图"),
+            new(ScreenshotDir, GameShotFilePattern, ToolName, "过期截图"),
+        };
 
         public static async Task<bool> WaitForFile(string path)
         {
@@ -110,7 +117,8 @@ namespace RimWorldMCP.Tools
         /// </summary>
         public static void DeleteExpiredFiles()
         {
-            ExpiredShots.DeleteFilesOlderThan(DateTime.UtcNow.AddHours(-FileRetentionHours));
+            foreach (var rule in ExpiredShotRules)
+                rule.DeleteFilesOlderThan(DateTime.UtcNow.AddHours(-FileRetentionHours));
         }
 
         /// <summary>
@@ -120,7 +128,7 @@ namespace RimWorldMCP.Tools
         /// </summary>
         public static void DeleteLeftovers(string gameShotFolder)
         {
-            new FileCleanupRule(gameShotFolder, FileNamePattern, ToolName, "游戏截图目录里的遗留文件", IsOwnShotFile)
+            new FileCleanupRule(gameShotFolder, GameShotFilePattern, ToolName, "游戏截图目录里的遗留文件", IsOwnShotFile)
                 .DeleteFilesOlderThan(DateTime.UtcNow.AddSeconds(-LeftoverMinAgeSec));
         }
 
