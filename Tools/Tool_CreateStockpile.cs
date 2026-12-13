@@ -152,7 +152,7 @@ namespace RimWorldMCP.Tools
                         ? $"已创建储藏区 ({minX},{minZ})~({maxX},{maxZ}) [{maxX - minX + 1}x{maxZ - minZ + 1}]：{added} 格"
                         : $"已创建储藏区 ({posX}, {posY}) [1x1]：{added} 格");
                     if (skipped > 0) sb.Append($"（跳过 {skipped} 格）");
-                    sb.Append($" | 预设={presetStr}，优先级={priorityStr}");
+                    sb.Append($" | 预设={presetStr}，优先级={storagePriority.Label()}");
 
                     return ToolResult.Success(sb.ToString());
                 }

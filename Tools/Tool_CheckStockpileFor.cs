@@ -70,15 +70,7 @@ namespace RimWorldMCP.Tools
                         bool accepts = zone.settings.AllowedToAccept(def);
                         if (accepts) acceptsCount++;
 
-                        var prio = zone.settings.Priority switch
-                        {
-                            StoragePriority.Low => "低",
-                            StoragePriority.Normal => "普通",
-                            StoragePriority.Preferred => "优选",
-                            StoragePriority.Important => "重要",
-                            StoragePriority.Critical => "关键",
-                            _ => "?"
-                        };
+                        string prio = zone.settings.Priority.Label();
 
                         sb.AppendLine($"{(accepts ? "✔" : "✘")} ({minX},{minZ})-({maxX},{maxZ}) | 优先级={prio}");
                     }

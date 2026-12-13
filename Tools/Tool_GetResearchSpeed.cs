@@ -91,7 +91,7 @@ namespace RimWorldMCP.Tools
 
                         sb.AppendLine("### 全局系数");
                         sb.AppendLine($"- 难度系数: ×{difficultyFactor * 100f:F0}% ({Find.Storyteller?.difficultyDef?.label ?? "?"})");
-                        sb.AppendLine($"- 科技等级修正: ÷{techLevelPenalty:F2} (研究者 {Faction.OfPlayer?.def?.techLevel.ToString() ?? "?"} → 项目 {curProj.techLevel})");
+                        sb.AppendLine($"- 科技等级修正: ÷{techLevelPenalty:F2} (研究者 {(Faction.OfPlayer?.def?.techLevel.ToStringHuman() ?? "?")} → 项目 {curProj.techLevel.ToStringHuman()})");
                         sb.AppendLine($"- 净每日产出: {netDailyProgress:F0} 点/天");
 
                         // 预计剩余时间

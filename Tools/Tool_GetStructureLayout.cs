@@ -30,42 +30,41 @@ namespace RimWorldMCP.Tools
         private const int MaxGridHeight = 60;
         private const int MaxRooms = 30;
 
-        // 预定义建筑图标：defName 精确匹配
-        private static readonly Dictionary<string, (char Symbol, string Label)> KnownBuildingIcons = new()
+        // 预定义建筑符号：仅映射显示字符，图例名称直接取建筑的 def.label
+        private static readonly Dictionary<string, char> KnownBuildingIcons = new()
         {
-            ["Sandbags"] = ('▦', "沙袋"),
-            ["Barricade"] = ('▦', "路障"),
-            ["SpikeTrap"] = ('▼', "陷阱"),
-            ["TrapIED_HighExplosive"] = ('▼', "IED"),
-            ["TrapIED_Incendiary"] = ('▼', "IED燃烧"),
-            ["TrapIED_EMP"] = ('▼', "IEDEMP"),
-            ["PowerConduit"] = ('┄', "电缆"),
-            ["Battery"] = ('⚡', "电池"),
-            ["WoodFiredGenerator"] = ('⚡', "发电机"),
-            ["WindTurbine"] = ('⚡', "风电"),
-            ["SolarGenerator"] = ('⚡', "太阳能"),
-            ["GeothermalGenerator"] = ('⚡', "地热"),
-            ["WatermillGenerator"] = ('⚡', "水电"),
-            ["ChemfuelPoweredGenerator"] = ('⚡', "燃油发电"),
-            ["PlantPot"] = (';', "花盆"),
-            ["HydroponicsBasin"] = (';', "水培"),
-            ["NutrientPasteDispenser"] = ('%', "营养机"),
-            ["Hopper"] = ('○', "料斗"),
+            ["Sandbags"] = '▦',
+            ["Barricade"] = '▦',
+            ["SpikeTrap"] = '▼',
+            ["TrapIED_HighExplosive"] = '▼',
+            ["TrapIED_Incendiary"] = '▼',
+            ["TrapIED_EMP"] = '▼',
+            ["PowerConduit"] = '┄',
+            ["Battery"] = '⚡',
+            ["WoodFiredGenerator"] = '⚡',
+            ["WindTurbine"] = '⚡',
+            ["SolarGenerator"] = '⚡',
+            ["GeothermalGenerator"] = '⚡',
+            ["WatermillGenerator"] = '⚡',
+            ["ChemfuelPoweredGenerator"] = '⚡',
+            ["PlantPot"] = ';',
+            ["HydroponicsBasin"] = ';',
+            ["NutrientPasteDispenser"] = '%',
+            ["Hopper"] = '○',
         };
 
-        // 建筑类型匹配规则（按优先级，首次命中即返回）
-        private static readonly List<(Func<Building, bool> Match, char Symbol, string Label)> BuildingTypeRules = new()
+        // 建筑类型匹配规则（按优先级，首次命中即返回符号，图例名称直接取建筑的 def.label）
+        private static readonly List<(Func<Building, bool> Match, char Symbol)> BuildingTypeRules = new()
         {
-            (b => b is Building_TurretGun,                                 '☈', "迫击炮"),
-            (b => b is Building_Turret,                                    '☈', "炮塔"),
-            (b => b is Building_WorkTable,                                 '⊞', "工作台"),
-            (b => b is Building_ResearchBench,                             '⊞', "研究台"),
-            (b => b is Building_Bed,                                       '◻', "床"),
-            (b => b is Building_CommsConsole,                              '◆', "通讯台"),
-            (b => b is Building_OrbitalTradeBeacon,                        '◆', "信标"),
-            (b => b is Building_TempControl,                               '○', "温控"),
-            (b => b is Building_Art,                                       '★', "雕塑"),
-            (b => b is Building_SteamGeyser,                               '~', "喷泉"),
+            (b => b is Building_Turret,                                    '☈'),
+            (b => b is Building_WorkTable,                                 '⊞'),
+            (b => b is Building_ResearchBench,                             '⊞'),
+            (b => b is Building_Bed,                                       '◻'),
+            (b => b is Building_CommsConsole,                              '◆'),
+            (b => b is Building_OrbitalTradeBeacon,                        '◆'),
+            (b => b is Building_TempControl,                               '○'),
+            (b => b is Building_Art,                                       '★'),
+            (b => b is Building_SteamGeyser,                               '~'),
         };
 
         // 确定性兜底字符池（62 个，同 defName 始终分配同一字符，不同 defName 不重叠）
@@ -203,8 +202,20 @@ namespace RimWorldMCP.Tools
             return false;
         }
 
+        private static void RecordLegendLabel(Dictionary<char, List<string>> dynamicLabels, char symbol, Building ed)
+        {
+            string label = !string.IsNullOrEmpty(ed.def.label) ? ed.def.label : ed.def.defName;
+            if (!dynamicLabels.TryGetValue(symbol, out var list))
+            {
+                list = new List<string>();
+                dynamicLabels[symbol] = list;
+            }
+            if (!list.Contains(label))
+                list.Add(label);
+        }
+
         private static char GetGridChar(IntVec3 c, Map map,
-            Dictionary<string, char> fallbackMap, ref int fallbackIdx, Dictionary<char, string> legend,
+            Dictionary<string, char> fallbackMap, ref int fallbackIdx, Dictionary<char, List<string>> dynamicLabels,
             bool includeNaturalRock)
         {
             if (c.Fogged(map)) return '█';
@@ -227,18 +238,18 @@ namespace RimWorldMCP.Tools
             }
 
             // 预定义 defName 精确匹配
-            if (KnownBuildingIcons.TryGetValue(ed.def.defName, out var known))
+            if (KnownBuildingIcons.TryGetValue(ed.def.defName, out var knownSymbol))
             {
-                legend[known.Symbol] = known.Label;
-                return known.Symbol;
+                RecordLegendLabel(dynamicLabels, knownSymbol, ed);
+                return knownSymbol;
             }
 
             // 类型规则匹配
-            foreach (var (match, symbol, label) in BuildingTypeRules)
+            foreach (var (match, symbol) in BuildingTypeRules)
             {
                 if (match(ed))
                 {
-                    legend[symbol] = label;
+                    RecordLegendLabel(dynamicLabels, symbol, ed);
                     return symbol;
                 }
             }
@@ -249,7 +260,7 @@ namespace RimWorldMCP.Tools
                 fb = fallbackIdx < FallbackPool.Length ? FallbackPool[fallbackIdx++] : '?';
                 fallbackMap[ed.def.defName] = fb;
             }
-            legend[fb] = ed.def.defName;
+            RecordLegendLabel(dynamicLabels, fb, ed);
             return fb;
         }
 
@@ -258,6 +269,7 @@ namespace RimWorldMCP.Tools
         {
             var used = new HashSet<char>();
             var legend = new Dictionary<char, string>();
+            var dynamicLabels = new Dictionary<char, List<string>>();
             var fallbackMap = new Dictionary<string, char>();
             int fallbackIdx = 0;
 
@@ -275,13 +287,16 @@ namespace RimWorldMCP.Tools
                 sb.Append($"z{z}: ");
                 for (int x = minX; x <= maxX; x++)
                 {
-                    char ch = GetGridChar(new IntVec3(x, 0, z), map, fallbackMap, ref fallbackIdx, legend,
+                    char ch = GetGridChar(new IntVec3(x, 0, z), map, fallbackMap, ref fallbackIdx, dynamicLabels,
                         includeNaturalRock);
                     sb.Append(ch);
                     used.Add(ch);
                 }
                 sb.AppendLine();
             }
+
+            foreach (var kv in dynamicLabels)
+                legend[kv.Key] = string.Join("/", kv.Value);
 
             return (used, legend);
         }

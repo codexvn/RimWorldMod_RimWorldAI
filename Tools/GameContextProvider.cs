@@ -177,9 +177,7 @@ namespace RimWorldMCP
                     var season = GenLocalDate.Season(map);
                     if (season != Season.Undefined)
                     {
-                        string sl = season switch { Season.Spring => "春", Season.Summer => "夏",
-                            Season.Fall => "秋", Season.Winter => "冬", _ => season.ToString() };
-                        sb.AppendLine($"- 季节: {sl}");
+                        sb.AppendLine($"- 季节: {season.LabelCap()}");
                     }
                 }
                 catch (Exception ex) { McpLog.Warn($"[GameContext] 读取天气失败: {ex.Message}"); }

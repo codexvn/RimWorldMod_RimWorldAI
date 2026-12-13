@@ -271,15 +271,7 @@ namespace RimWorldMCP.Tools
 
         // ===== 优先级标签 =====
 
-        private static string PriorityLabel(StoragePriority p) => p switch
-        {
-            StoragePriority.Low => "低",
-            StoragePriority.Normal => "普通",
-            StoragePriority.Preferred => "优选",
-            StoragePriority.Important => "重要",
-            StoragePriority.Critical => "关键",
-            _ => "?"
-        };
+        private static string PriorityLabel(StoragePriority p) => p.Label();
 
         public (int minX, int minZ, int maxX, int maxZ)? GetTargetRange(JsonElement? args)
         {

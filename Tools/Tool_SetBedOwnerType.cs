@@ -299,9 +299,9 @@ namespace RimWorldMCP.Tools
 
         private static string OwnerTypeLabel(BedOwnerType t) => t switch
         {
-            BedOwnerType.Colonist => "殖民者",
-            BedOwnerType.Prisoner => "俘虏",
-            BedOwnerType.Slave => "奴隶",
+            BedOwnerType.Colonist => "ForColonistUse".Translate().Resolve(),
+            BedOwnerType.Prisoner => "ForPrisonerUse".Translate().Resolve(),
+            BedOwnerType.Slave => "ForSlaveUse".Translate().Resolve(),
             _ => t.ToString()
         };
     }

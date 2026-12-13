@@ -45,17 +45,11 @@ namespace RimWorldMCP.Tools
 
                     foreach (var faction in factions)
                     {
-                        string relation = faction.PlayerRelationKind switch
-                        {
-                            FactionRelationKind.Ally => "盟友",
-                            FactionRelationKind.Neutral => "中立",
-                            FactionRelationKind.Hostile => "敌对",
-                            _ => "?"
-                        };
+                        string relation = faction.PlayerRelationKind.GetLabelCap();
 
                         sb.AppendLine($"\n### {faction.Name}");
                         sb.AppendLine($"- 关系: {relation} | 好感: {faction.PlayerGoodwill}");
-                        sb.AppendLine($"- 科技: {faction.def.techLevel}");
+                        sb.AppendLine($"- 科技: {faction.def.techLevel.ToStringHuman()}");
 
                         // TraderKinds
                         var kinds = faction.def.baseTraderKinds

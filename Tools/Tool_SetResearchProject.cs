@@ -106,7 +106,7 @@ namespace RimWorldMCP.Tools
                         sb.AppendLine($"- 需要研究设施: {project.requiredResearchBuilding.label}");
 
                     if (project.techLevel > 0)
-                        sb.AppendLine($"- 科技等级: {project.techLevel}");
+                        sb.AppendLine($"- 科技等级: {project.techLevel.ToStringHuman()}");
 
                     return ToolResult.Success(sb.ToString());
                 }

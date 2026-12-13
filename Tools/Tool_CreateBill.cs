@@ -126,12 +126,12 @@ namespace RimWorldMCP.Tools
                     targetTable.billStack.AddBill(billBase);
 
                     var billLabel = billBase.Label ?? recipeDefName;
-                    var repeatText = repeatModeStr switch
-                    {
-                        "Forever" => "永久重复",
-                        "TargetCount" => $"目标数量 {count} 件",
-                        _ => $"重复 {count} 次"
-                    };
+                    var modeLabel = !string.IsNullOrEmpty(bill.repeatMode?.label)
+                        ? bill.repeatMode!.LabelCap.Resolve()
+                        : repeatModeStr;
+                    var repeatText = bill.repeatMode == BillRepeatModeDefOf.Forever
+                        ? modeLabel
+                        : $"{modeLabel}（{count}）";
 
                     var pos = targetTable.Position;
                     var sb = new StringBuilder();

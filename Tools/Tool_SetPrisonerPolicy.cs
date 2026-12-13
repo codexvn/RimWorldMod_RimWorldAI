@@ -98,9 +98,10 @@ namespace RimWorldMCP.Tools
                         results.Add($"{prisoner.LabelShort}: {GetPolicyLabel(policy)}");
                     }
 
+                    string wardenLabel = WorkTypeDefOf.Warden?.labelShort ?? "Warden";
                     string wardenMessage = ensureWardenWork
                         ? EnsureWardenWork(map, wardenPriority)
-                        : "未检查典狱工作。";
+                        : $"未检查 {wardenLabel} 工作。";
 
                     var sb = new StringBuilder();
                     if (results.Count > 0)
@@ -284,6 +285,7 @@ namespace RimWorldMCP.Tools
         private static string EnsureWardenWork(Map map, int priority)
         {
             WorkTypeDef wardenDef = WorkTypeDefOf.Warden;
+            string wardenLabel = wardenDef?.labelShort ?? "Warden";
             var colonists = map.mapPawns.FreeColonistsSpawned
                 .Where(p => !p.Downed && !p.Dead && !p.InMentalState && p.workSettings != null)
                 .ToList();
@@ -298,7 +300,7 @@ namespace RimWorldMCP.Tools
             {
                 Pawn best = activeWardens[0];
                 int currentPriority = best.workSettings.GetPriority(wardenDef);
-                return $"典狱工作已启用: {best.LabelShort} (优先级 {currentPriority})。";
+                return $"{wardenLabel} 工作已启用: {best.LabelShort} (优先级 {currentPriority})。";
             }
 
             Pawn? candidate = colonists
@@ -307,13 +309,13 @@ namespace RimWorldMCP.Tools
                 .FirstOrDefault();
 
             if (candidate == null)
-                return "警告：没有可用典狱员，囚犯政策不会被自动执行。请检查 Warden 工作、说话能力、倒地或精神状态。";
+                return $"警告：没有可用的 {wardenLabel} 殖民者，囚犯政策不会被自动执行。请检查 {wardenLabel} 工作、说话能力、倒地或精神状态。";
 
             if (!Current.Game.playSettings.useWorkPriorities)
                 Current.Game.playSettings.useWorkPriorities = true;
 
             candidate.workSettings.SetPriority(wardenDef, priority);
-            return $"已自动启用典狱工作: {candidate.LabelShort} → Warden 优先级 {priority}。";
+            return $"已自动启用 {wardenLabel} 工作: {candidate.LabelShort} → {wardenLabel} 优先级 {priority}。";
         }
 
         private static float GetNegotiationAbility(Pawn pawn)
@@ -329,19 +331,22 @@ namespace RimWorldMCP.Tools
             }
         }
 
+        private static string DefLabelOrFallback(Def? def, string fallback) =>
+            !string.IsNullOrEmpty(def?.label) ? def!.LabelCap.Resolve() : fallback;
+
         private static string GetPolicyLabel(string policy)
         {
             return policy switch
             {
-                "recruit" => "劝导并招募",
-                "convert_then_recruit" => "同化并招募",
-                "reduce_resistance" => "只降低抵抗",
-                "convert" => "只同化文化",
-                "maintain_only" => "仅维持",
-                "release" => "释放",
-                "execute" => "处决",
-                "enslave" => "奴役",
-                "reduce_will" => "降低意志",
+                "recruit" => DefLabelOrFallback(PrisonerInteractionModeDefOf.AttemptRecruit, policy),
+                "convert_then_recruit" => $"{DefLabelOrFallback(PrisonerInteractionModeDefOf.Convert, "convert")} → {DefLabelOrFallback(PrisonerInteractionModeDefOf.AttemptRecruit, "recruit")}",
+                "reduce_resistance" => DefLabelOrFallback(PrisonerInteractionModeDefOf.ReduceResistance, policy),
+                "convert" => DefLabelOrFallback(PrisonerInteractionModeDefOf.Convert, policy),
+                "maintain_only" => DefLabelOrFallback(PrisonerInteractionModeDefOf.MaintainOnly, policy),
+                "release" => DefLabelOrFallback(PrisonerInteractionModeDefOf.Release, policy),
+                "execute" => DefLabelOrFallback(PrisonerInteractionModeDefOf.Execution, policy),
+                "enslave" => DefLabelOrFallback(PrisonerInteractionModeDefOf.Enslave, policy),
+                "reduce_will" => DefLabelOrFallback(PrisonerInteractionModeDefOf.ReduceWill, policy),
                 _ => policy
             };
         }

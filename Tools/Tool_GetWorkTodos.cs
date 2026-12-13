@@ -353,10 +353,13 @@ namespace RimWorldMCP.Tools
             if (bill.suspended) return "暂停";
             if (!(bill is Bill_Production production)) return "运行";
             if (production.paused) return "手动暂停";
-            if (production.repeatMode == BillRepeatModeDefOf.Forever) return "永久重复";
-            if (production.repeatMode == BillRepeatModeDefOf.RepeatCount) return $"剩余 {production.repeatCount} 次";
-            if (production.repeatMode == BillRepeatModeDefOf.TargetCount) return $"做到 {production.targetCount} 件";
-            return production.repeatMode?.label ?? "运行";
+            string modeLabel = !string.IsNullOrEmpty(production.repeatMode?.label)
+                ? production.repeatMode!.LabelCap.Resolve()
+                : (production.repeatMode?.defName ?? "运行");
+            if (production.repeatMode == BillRepeatModeDefOf.Forever) return modeLabel;
+            if (production.repeatMode == BillRepeatModeDefOf.RepeatCount) return $"{modeLabel}（剩余 {production.repeatCount}）";
+            if (production.repeatMode == BillRepeatModeDefOf.TargetCount) return $"{modeLabel}（目标 {production.targetCount}）";
+            return modeLabel;
         }
 
         private static bool IsPlayerManagedPawn(Pawn pawn)

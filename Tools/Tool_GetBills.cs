@@ -118,28 +118,22 @@ namespace RimWorldMCP.Tools
 
                         if (bill is Bill_Production prod)
                         {
-                            if (prod.repeatMode == BillRepeatModeDefOf.Forever)
-                            {
-                                modeText = "永久重复";
-                            }
-                            else if (prod.repeatMode == BillRepeatModeDefOf.RepeatCount)
+                            modeText = !string.IsNullOrEmpty(prod.repeatMode?.label)
+                                ? prod.repeatMode!.LabelCap.Resolve()
+                                : (prod.repeatMode?.defName ?? "-");
+
+                            if (prod.repeatMode == BillRepeatModeDefOf.RepeatCount)
                             {
                                 // repeatCount 是倒计时的剩余次数（原版 RepeatInfoText 同口径），游戏不持久化已完成数
-                                modeText = "重复指定次数";
                                 detailText = $"剩余 {prod.repeatCount} 次";
                             }
                             else if (prod.repeatMode == BillRepeatModeDefOf.TargetCount)
                             {
-                                modeText = "目标数量";
                                 // 官方 RepeatInfoText 口径：实时统计库存产物数 / 目标数
                                 int counted = 0;
                                 try { counted = prod.recipe.WorkerCounter.CountProducts(prod); }
                                 catch (Exception ex) { McpLog.Debug($"[get_bills] 统计产物失败: {ex.Message}"); }
                                 detailText = $"当前 {counted} / 目标 {prod.targetCount} 件";
-                            }
-                            else
-                            {
-                                modeText = prod.repeatMode?.label ?? "单次";
                             }
 
                             if (prod.paused)

@@ -96,7 +96,7 @@ namespace RimWorldMCP.Tools
                                 if (PriorityMap.TryGetValue(val, out var prio))
                                 {
                                     zone.settings.Priority = prio;
-                                    results.Add($"优先级→{val}");
+                                    results.Add($"优先级→{prio.Label()}");
                                 }
                                 else results.Add($"未知优先级: {val}");
                                 break;

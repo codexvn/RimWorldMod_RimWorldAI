@@ -51,12 +51,7 @@ namespace RimWorldMCP.Tools
                 {
                     string name = pawn.Name.ToStringShort;
                     int age = pawn.ageTracker?.AgeBiologicalYears ?? 0;
-                    string gender = pawn.gender switch
-                    {
-                        Gender.Male => "男",
-                        Gender.Female => "女",
-                        _ => "?"
-                    };
+                    string gender = pawn.GetGenderLabel();
 
                     // 心情
                     float moodPct = pawn.needs?.mood?.CurLevelPercentage ?? -1f;
