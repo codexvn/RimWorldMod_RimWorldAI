@@ -4,16 +4,18 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using UnityEngine;
 using Verse;
 using RimWorld;
 using RimWorldMCP;
+using RimWorldMCP.Helpers;
 
 namespace RimWorldMCP.Tools
 {
     public class Tool_GetColonistHealth : ITool, IReadOnlyTool
     {
         public string Name => "get_colonist_health";
-        public string Description => "获取殖民者的详细健康报告。包括伤势、疾病、身体部位状态、手术需求等。";
+        public string Description => "获取殖民者的详细健康报告。包括血量、疼痛、流血致死倒计时、当前移速、全部身体能力及受损归因（含 Mod 新增能力与义体/伤病/缺失部位/基因影响）、分组健康状态（缺失部位/伤势/疾病与免疫进度/永久与慢性/植入体与义体/药物与成瘾/其他）及已排队手术。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -61,160 +63,142 @@ namespace RimWorldMCP.Tools
                 {
                     string name = pawn.Name.ToStringShort;
                     sb.AppendLine();
-                    sb.AppendLine($"### {name}");
+                    sb.AppendLine($"### {name} (ID:{pawn.thingIDNumber})");
 
-                        // 血量 + 疼痛概括 (reuse)
                     float hp = pawn.health?.summaryHealth?.SummaryHealthPercent ?? 1f;
                     float painPct = pawn.health?.hediffSet?.PainTotal ?? 0f;
-                    string stateLabel = pawn.health?.State switch {
+                    float bleedRate = pawn.health?.hediffSet?.BleedRateTotal ?? 0f;
+                    string stateLabel = pawn.health?.State switch
+                    {
                         PawnHealthState.Mobile => pawn.Downed ? "倒地" : "行动",
                         PawnHealthState.Down => "倒地",
                         PawnHealthState.Dead => "死亡",
                         _ => "?"
                     };
-                    sb.AppendLine($"血量: {hp * 100:F0}% | 疼痛: {painPct * 100:F0}% | 状态: {stateLabel}");
+
+                    var headerParts = new List<string>
+                    {
+                        $"血量: {hp * 100f:F0}%",
+                        $"疼痛: {painPct * 100f:F0}%",
+                        $"状态: {stateLabel}"
+                    };
+                    if (bleedRate > 0.01f)
+                        headerParts.Add($"流血: {bleedRate * 100f:F0}%/天（{PawnHealthHelper.FormatBleedDeathTime(pawn)}）");
+                    if (PawnHealthHelper.TryGetMoveSpeed(pawn, out float curSpeed, out float baseSpeed, out string speedStr))
+                    {
+                        bool showBase = baseSpeed > 0.01f && Math.Abs(curSpeed - baseSpeed) >= 0.05f;
+                        string baseSuffix = showBase
+                            ? $"（基础 {PlainTextHelper.Strip(StatDefOf.MoveSpeed.ValueToString(baseSpeed))}）"
+                            : "";
+                        headerParts.Add($"移速: {speedStr}{baseSuffix}");
+                    }
+                    sb.AppendLine(string.Join(" | ", headerParts));
+
+                    // 动态身体能力面板（涵盖原版与 Mod 新增能力 + 原生归因）
+                    if (!pawn.Dead)
+                    {
+                        var caps = PawnHealthHelper.GetApplicableCapacities(pawn);
+                        if (caps.Count > 0)
+                        {
+                            var capSummary = new List<string>(caps.Count);
+                            var impactDetails = new List<string>();
+                            foreach (var cap in caps)
+                            {
+                                var reasons = PawnHealthHelper.EvaluateCapacityWithReasons(pawn, cap, out float level);
+                                string capLabel = PlainTextHelper.Strip(cap.GetLabelFor(pawn));
+                                int pct = Mathf.RoundToInt(level * 100f);
+                                capSummary.Add($"{capLabel} {pct}%");
+                                if ((level < 0.995f || level > 1.005f) && reasons.Count > 0)
+                                    impactDetails.Add($"  - {capLabel} ({pct}%): {string.Join("；", reasons)}");
+                            }
+                            sb.AppendLine($"- **身体能力**: {string.Join(" | ", capSummary)}");
+                            if (impactDetails.Count > 0)
+                            {
+                                sb.AppendLine("- **能力影响因素**:");
+                                foreach (var d in impactDetails)
+                                    sb.AppendLine(d);
+                            }
+                        }
+                    }
+
+                    // 已排队的医疗手术
+                    var medBills = pawn.BillStack?.Bills;
+                    if (medBills != null && medBills.Count > 0)
+                    {
+                        var billLabels = medBills.Select(b => PlainTextHelper.Strip(b.LabelCap));
+                        sb.AppendLine($"- **已排队手术 ({medBills.Count})**: {string.Join("；", billLabels)}");
+                    }
 
                     var hediffs = pawn.health?.hediffSet?.hediffs;
                     if (hediffs == null || hediffs.Count == 0)
                     {
-                        sb.AppendLine("  （无 hediff）");
+                        sb.AppendLine("- 状态: 健康，无异常");
                         continue;
                     }
 
-                    // 分类 hediffs
+                    var missingParts = new List<Hediff>();
                     var injuries = new List<Hediff>();
                     var diseases = new List<Hediff>();
-                    var implants = new List<Hediff>();
                     var chronic = new List<Hediff>();
+                    var implants = new List<Hediff>();
+                    var drugs = new List<Hediff>();
                     var other = new List<Hediff>();
 
                     foreach (var h in hediffs)
                     {
                         if (!h.Visible) continue;
-                        if (h.def.defName == "Anesthetic" || h.def.defName == "Sedated") continue;
-
-                        if (h.def.isBad)
+                        switch (PawnHealthHelper.ClassifyHediff(h))
                         {
-                            if (h.IsPermanent())
-                                chronic.Add(h);
-                            else if (h.def.hediffClass != null)
-                            {
-                                // Check if it's a disease/infection
-                                var typeName = h.def.hediffClass.Name;
-                                if (typeName.Contains("Injury") || typeName.Contains("Wound") || typeName.Contains("Cut")
-                                    || typeName.Contains("Bruise") || typeName.Contains("Burn") || typeName.Contains("Crush")
-                                    || typeName.Contains("Bite") || typeName.Contains("Stab") || typeName.Contains("Scratch")
-                                    || typeName.Contains("Frostbite"))
-                                    injuries.Add(h);
-                                else if (typeName.Contains("Disease") || typeName.Contains("Infection")
-                                    || typeName.Contains("Flu") || typeName.Contains("Plague") || typeName.Contains("Malaria")
-                                    || typeName.Contains("Sickness") || typeName.Contains("Poison"))
-                                    diseases.Add(h);
-                                else
-                                    other.Add(h);
-                            }
-                            else
-                            {
-                                other.Add(h);
-                            }
-                        }
-                        else
-                        {
-                            // Good or neutral: implants, missing parts
-                            if (h.def.defName.Contains("Bionic") || h.def.defName.Contains("Archotech")
-                                || h.def.defName.Contains("Prosthetic") || h.def.defName.Contains("Implant")
-                                || h.def.defName.Contains("Peg") || h.def.defName.Contains("Wooden"))
-                                implants.Add(h);
-                            else
-                                other.Add(h);
+                            case HealthConditionCategory.MissingPart: missingParts.Add(h); break;
+                            case HealthConditionCategory.Injury: injuries.Add(h); break;
+                            case HealthConditionCategory.Disease: diseases.Add(h); break;
+                            case HealthConditionCategory.PermanentOrChronic: chronic.Add(h); break;
+                            case HealthConditionCategory.Implant: implants.Add(h); break;
+                            case HealthConditionCategory.DrugOrAddiction: drugs.Add(h); break;
+                            default: other.Add(h); break;
                         }
                     }
 
-                    // 伤势
-                    if (injuries.Count > 0)
-                    {
-                        sb.AppendLine("- **伤势:**");
-                        foreach (var h in injuries)
-                        {
-                            sb.AppendLine(FormatHediffLine(h));
-                        }
-                    }
+                    AppendCategory(sb, "缺失部位", missingParts, pawn);
+                    AppendCategory(sb, "伤势", injuries, pawn);
+                    AppendCategory(sb, "疾病与感染", diseases, pawn);
+                    AppendCategory(sb, "永久/慢性", chronic, pawn);
+                    AppendCategory(sb, "植入体/义体", implants, pawn);
+                    AppendCategory(sb, "药物与成瘾", drugs, pawn);
+                    AppendCategory(sb, "其他状态", other, pawn);
 
-                    // 疾病
-                    if (diseases.Count > 0)
-                    {
-                        sb.AppendLine("- **疾病:**");
-                        foreach (var h in diseases)
-                        {
-                            sb.AppendLine(FormatHediffLine(h));
-                        }
-                    }
-
-                    // 慢性/永久
-                    if (chronic.Count > 0)
-                    {
-                        sb.AppendLine("- **永久/慢性:**");
-                        foreach (var h in chronic)
-                        {
-                            sb.AppendLine(FormatHediffLine(h));
-                        }
-                    }
-
-                    // 植入体
-                    if (implants.Count > 0)
-                    {
-                        sb.AppendLine("- **植入体/假肢:**");
-                        foreach (var h in implants)
-                        {
-                            sb.AppendLine(FormatHediffLine(h));
-                        }
-                    }
-
-                    // 其他
-                    if (other.Count > 0)
-                    {
-                        sb.AppendLine("- **其他:**");
-                        foreach (var h in other)
-                        {
-                            sb.AppendLine(FormatHediffLine(h));
-                        }
-                    }
-
-                    if (injuries.Count == 0 && diseases.Count == 0 && chronic.Count == 0 && implants.Count == 0 && other.Count == 0)
+                    if (missingParts.Count == 0 && injuries.Count == 0 && diseases.Count == 0
+                        && chronic.Count == 0 && implants.Count == 0 && drugs.Count == 0 && other.Count == 0)
                     {
                         sb.AppendLine("- 状态: 健康，无异常");
                     }
 
-                    // 关键警告
-                    bool hasSerious = injuries.Any(h => h.Severity > 0.5f) || diseases.Any(h => h.Severity > 0.5f);
-                    bool hasLifeThreatening = injuries.Any(h => h.def.everCurableByItem == false) ||
-                                              diseases.Any(h => h.def.lethalSeverity > 0f);
-                    bool hasBleeding = injuries.Any(h => h.BleedRate > 0.01f);
+                    // 关键警告（直接读取引擎状态而非硬编码类型名）
+                    var visibleBad = hediffs.Where(h => h.Visible && h.def.isBad).ToList();
+                    bool hasLifeThreatening = visibleBad.Any(h => h.def.lethalSeverity > 0f && !h.FullyImmune() && h.Severity / h.def.lethalSeverity >= 0.4f);
+                    bool hasUntendedBleed = bleedRate > 0.01f;
+                    bool hasTendable = hediffs.Any(h => h.Visible && h.TendableNow());
 
                     if (hasLifeThreatening)
-                        sb.AppendLine("- ⚠ **急迫: 存在危及生命的状况，需要立即手术或治疗！**");
-                    else if (hasBleeding)
-                        sb.AppendLine("- ⚠ **注意: 有流血伤口，需要尽快包扎！**");
-                    else if (hasSerious)
-                        sb.AppendLine("- ⚠ **注意: 有严重伤势/疾病需要治疗**");
+                        sb.AppendLine("- ⚠ **危急: 存在致死风险的疾病/状态，需要及时治疗并关注免疫进度！**");
+                    else if (hasUntendedBleed)
+                        sb.AppendLine("- ⚠ **注意: 正在流血，需要尽快包扎！**");
+                    else if (hasTendable)
+                        sb.AppendLine("- ⚠ **注意: 存在待包扎的伤势或疾病。**");
                 }
 
-                return ToolResult.Success(sb.ToString());
+                return ToolResult.Success(sb.ToString().TrimEnd());
             });
         }
 
-        private static string FormatHediffLine(Hediff h)
+        private static void AppendCategory(StringBuilder sb, string title, List<Hediff> list, Pawn pawn)
         {
-            string part = h.Part?.Label ?? "";
-            string bodyPart = !string.IsNullOrEmpty(part) ? $" ({part})" : "";
-            string severity = h.Severity > 0.01f ? $" [严重度: {(int)(h.Severity * 100)}%]" : "";
-            string bleedRate = h.BleedRate > 0.01f ? $" [流血: {h.BleedRate * 100:F0}%/天]" : "";
-            string permanent = h.IsPermanent() ? " [永久]" : "";
-            string immun = "";
-            try { if (h.TryGetComp<HediffComp_Immunizable>() != null) immun = " [发展中]"; } catch (Exception ex) { McpLog.Warn($"[ColonistHealth] 检查免疫组件失败: {ex.Message}"); }
-
-            return $"  - {h.Label}{bodyPart}{severity}{bleedRate}{permanent}{immun}";
+            if (list.Count == 0) return;
+            sb.AppendLine($"- **{title}:**");
+            foreach (var h in list)
+                sb.AppendLine(PawnHealthHelper.FormatHediffDetailed(h, pawn));
         }
+
         public (int minX, int minZ, int maxX, int maxZ)? GetTargetRange(JsonElement? args) => null;
     }
 }

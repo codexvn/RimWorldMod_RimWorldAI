@@ -48,7 +48,7 @@ namespace RimWorldMCP.Tools
                         ? $"## 设备信息: {targets.Things[0].LabelCap}"
                         : $"## 设备组信息: {targets.Things.Count} 个设备");
                     sb.AppendLine($"- 定位方式: {targets.Source}");
-                    sb.AppendLine("- 选择上下文: 取命令期间临时选中目标设备以生成真实的 UI/Gizmo，取完后已恢复原来的选择");
+                    sb.AppendLine("- 选择上下文: 取命令期间临时选中目标设备以生成真实的界面按钮，取完后已恢复原来的选择");
                     sb.AppendLine();
 
                     sb.AppendLine("### 设备列表");
@@ -65,15 +65,15 @@ namespace RimWorldMCP.Tools
                         DeviceToolHelper.AppendComponentInfo(sb, thing);
                         var adapters = DeviceToolHelper.GetAdapterActions(thing);
                         sb.AppendLine(adapters.Count > 0
-                            ? $"- adapter 操作: {string.Join(", ", adapters.Select(a => a.id))}"
-                            : "- adapter 操作: (无)");
+                            ? $"- 内置操作: {string.Join(", ", adapters.Select(a => a.id))}"
+                            : "- 内置操作: (无)");
                     }
                     sb.AppendLine();
 
-                    sb.AppendLine("### UI/Gizmo 命令");
+                    sb.AppendLine("### 界面按钮命令");
                     if (commands.Count == 0)
                     {
-                        sb.AppendLine("(当前选择上下文没有可见 UI/Gizmo 命令)");
+                        sb.AppendLine("(当前选择上下文没有可见的界面按钮命令)");
                     }
                     else
                     {
@@ -81,7 +81,7 @@ namespace RimWorldMCP.Tools
                         sb.AppendLine("|---|---|---:|---|---|---|---|");
                         foreach (var command in commands)
                         {
-                            var state = command.IsActive.HasValue ? $"active={DeviceToolHelper.YesNo(command.IsActive.Value)}" : "-";
+                            var state = command.IsActive.HasValue ? $"当前={DeviceToolHelper.YesNo(command.IsActive.Value)}" : "-";
                             if (command.Disabled)
                                 state = $"禁用: {DeviceToolHelper.Escape(command.DisabledReason)}";
                             sb.AppendLine($"| `{command.ActionId}`<br>`{command.StableActionId}` | {command.Kind} | {command.Thing.thingIDNumber} | {DeviceToolHelper.Escape(command.Label)} | {DeviceToolHelper.Escape(state)} | {DeviceToolHelper.YesNo(command.Executable && !command.Disabled)} | {DeviceToolHelper.Escape(command.ExecuteNote)} |");
@@ -89,7 +89,7 @@ namespace RimWorldMCP.Tools
                     }
                     sb.AppendLine();
 
-                    sb.AppendLine("### adapter 操作说明");
+                    sb.AppendLine("### 内置操作说明");
                     sb.AppendLine("| action_id | 参数 | 说明 |");
                     sb.AppendLine("|---|---|---|");
                     var allAdapters = targets.Things.SelectMany(DeviceToolHelper.GetAdapterActions)
@@ -98,7 +98,7 @@ namespace RimWorldMCP.Tools
                         .ToList();
                     if (allAdapters.Count == 0)
                     {
-                        sb.AppendLine("| - | - | 当前设备无 adapter 操作，可使用上方 UI Toggle | ");
+                        sb.AppendLine("| - | - | 当前设备无内置操作，可使用上方界面开关 | ");
                     }
                     else
                     {

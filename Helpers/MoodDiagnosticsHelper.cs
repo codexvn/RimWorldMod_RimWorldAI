@@ -207,14 +207,14 @@ namespace RimWorldMCP.Helpers
                 if (expInfo.Expectation != null)
                 {
                     string expLabel = PlainTextHelper.Strip(expInfo.Expectation.LabelCap);
-                    sb.Append($" | 期望: {expLabel}(娱乐种类 {expInfo.JoyKindsOnMapCount}/{expInfo.JoyKindsNeeded})");
+                    sb.Append($" | 期望: {expLabel}(娱乐类型 {expInfo.JoyKindsOnMapCount}/{expInfo.JoyKindsNeeded})");
                 }
             }
 
             sb.AppendLine();
         }
 
-        /// <summary>供 advance_tick(observe=["mood"]) 使用的紧凑心情区块：单行概况 + 共性负向 + 风险人员主要减益</summary>
+        /// <summary>供 advance_tick(observe=["mood"]) 使用的紧凑心情区块：单行概况 + 多人负面情绪 + 风险人员主要扣分项</summary>
         public static void AppendCompactMoodSection(StringBuilder sb, Map? map, IReadOnlyList<Pawn>? colonists)
         {
             if (colonists == null || colonists.Count == 0) return;
@@ -263,7 +263,7 @@ namespace RimWorldMCP.Helpers
                     string expLabel = PlainTextHelper.Strip(expInfo.Expectation.LabelCap);
                     int deficit = Math.Max(0, expInfo.JoyKindsNeeded - expInfo.JoyKindsOnMapCount);
                     string deficitNote = deficit > 0 ? $"，缺{deficit}种" : "";
-                    sb.Append($" | 期望: {expLabel}(娱乐种类 {expInfo.JoyKindsOnMapCount}/{expInfo.JoyKindsNeeded}{deficitNote})");
+                    sb.Append($" | 期望: {expLabel}(娱乐类型 {expInfo.JoyKindsOnMapCount}/{expInfo.JoyKindsNeeded}{deficitNote})");
                 }
             }
             sb.AppendLine();
@@ -275,7 +275,7 @@ namespace RimWorldMCP.Helpers
             {
                 if (r.Negatives.Count == 0) continue;
                 var topNeg = r.Negatives.Take(4).Select(FormatThoughtItem);
-                sb.AppendLine($"  - {r.Name} 减益: {string.Join(", ", topNeg)}");
+                sb.AppendLine($"  - {r.Name} 扣分项: {string.Join(", ", topNeg)}");
             }
         }
 
@@ -311,7 +311,7 @@ namespace RimWorldMCP.Helpers
                         ? $"已有: {string.Join(", ", expInfo.JoyKindLabels)}；"
                         : "";
 
-                    sb.AppendLine($"- 期望等级: {expLabel}（{offsetStr}总财富 {expInfo.WealthTotal:N0}{nextThreshold}）| 地图娱乐种类: {expInfo.JoyKindsOnMapCount}/{expInfo.JoyKindsNeeded}（{joyList}{joyState}）");
+                    sb.AppendLine($"- 期望等级: {expLabel}（{offsetStr}总财富 {expInfo.WealthTotal:N0}{nextThreshold}）| 地图娱乐类型: {expInfo.JoyKindsOnMapCount}/{expInfo.JoyKindsNeeded}（{joyList}{joyState}）");
                 }
             }
 
@@ -319,7 +319,7 @@ namespace RimWorldMCP.Helpers
                 AppendSharedNegatives(sb, snaps);
 
             sb.AppendLine();
-            sb.AppendLine(snaps.Count > 1 ? "### 逐人状态（按距轻崩线余量升序）" : "### 角色状态");
+            sb.AppendLine(snaps.Count > 1 ? "### 逐人状态（按距轻度崩溃余量升序）" : "### 角色状态");
 
             foreach (var s in snaps)
             {
@@ -337,7 +337,7 @@ namespace RimWorldMCP.Helpers
 
                     string trend = curPct == targetPct ? $"{curPct}%" : $"{curPct}%→{targetPct}%";
                     string riskTag = GetRiskTag(s);
-                    sb.Append($"心情 {trend}{riskTag}（崩线 {minorPct}/{majorPct}/{extremePct}%）");
+                    sb.Append($"心情 {trend}{riskTag}（崩溃阈值 {minorPct}/{majorPct}/{extremePct}%）");
 
                     if (s.PersonalExpectation != null && mapExp != null && s.PersonalExpectation.order != mapExp.order)
                         sb.Append($" [个人期望:{PlainTextHelper.Strip(s.PersonalExpectation.LabelCap)}]");
@@ -360,17 +360,17 @@ namespace RimWorldMCP.Helpers
                         string negMore = s.Negatives.Count > MaxNegativesPerPawn
                             ? $" 等{s.Negatives.Count}项"
                             : "";
-                        sb.Append($"负向: {string.Join(", ", negShown)}{negMore}");
+                        sb.Append($"扣分项: {string.Join(", ", negShown)}{negMore}");
                     }
                     else
                     {
-                        sb.Append("负向: 无");
+                        sb.Append("扣分项: 无");
                     }
 
                     if (s.Positives.Count > 0)
                     {
                         var posShown = s.Positives.Take(MaxPositivesPerPawn).Select(FormatThoughtItem);
-                        sb.Append($" | 正向: {string.Join(", ", posShown)}");
+                        sb.Append($" | 加分项: {string.Join(", ", posShown)}");
                     }
                     sb.AppendLine();
                 }
@@ -522,13 +522,13 @@ namespace RimWorldMCP.Helpers
 
             var parts = grouped.Select(x =>
             {
-                string kindTag = x.IsMemory ? "[记忆]" : "[状态]";
+                string kindTag = x.IsMemory ? "[临时]" : "[持续]";
                 string offStr = x.MinOffset == x.MaxOffset ? $"{x.MinOffset}" : $"{x.MinOffset}~{x.MaxOffset}";
                 string remStr = x.IsMemory && x.MaxRemTicks > 0 ? $", {FormatRemaining(x.MaxRemTicks)}" : "";
                 return $"{kindTag}{x.Label}: {x.PawnCount}人({offStr}{remStr})";
             });
 
-            sb.AppendLine($"- 共性负向想法: {string.Join(" | ", parts)}");
+            sb.AppendLine($"- 多人负面情绪: {string.Join(" | ", parts)}");
         }
 
         private static string FormatThoughtItem(ThoughtGroupInfo t)
@@ -543,8 +543,8 @@ namespace RimWorldMCP.Helpers
             if (ticks >= 60000)
                 return $"剩{ticks / 60000f:0.#}天";
             if (ticks >= 2500)
-                return $"剩{Math.Round(ticks / 2500f):0}h";
-            return "剩<1h";
+                return $"剩{Math.Round(ticks / 2500f):0}小时";
+            return "剩不足1小时";
         }
 
         private static string GetRiskTag(PawnMoodSnapshot s)
@@ -567,7 +567,7 @@ namespace RimWorldMCP.Helpers
             if (!string.IsNullOrEmpty(s.MentalStateLabel))
                 return $"{s.Name}[崩溃:{s.MentalStateLabel}]";
             string trend = curPct == targetPct ? $"{curPct}%" : $"{curPct}%→{targetPct}%";
-            return $"{s.Name} {trend}(崩线{minorPct}%)";
+            return $"{s.Name} {trend}(崩溃阈值{minorPct}%)";
         }
     }
 }

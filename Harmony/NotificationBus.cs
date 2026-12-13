@@ -153,7 +153,7 @@ namespace RimWorldMCP.Harmony
 
         /// <summary>事件等级判定 — 统一入口</summary>
         public static EventLevel GetEventLevel(Notification n) =>
-            GetEventLevel(n.Type, n.DangerLabel, n.Priority, n.AlertKey);
+            n.IsSilent ? EventLevel.Silent : GetEventLevel(n.Type, n.DangerLabel, n.Priority, n.AlertKey);
 
         /// <summary>事件等级判定 — 按类型、危险标签、警报优先级与警报键分级</summary>
         public static EventLevel GetEventLevel(NotificationType type, string dangerLabel, int priority = 0, string? alertKey = null)
@@ -163,10 +163,10 @@ namespace RimWorldMCP.Harmony
                 case NotificationType.Letter:
                     return dangerLabel switch
                     {
-                        "大威胁" or "小威胁" or "死亡" or "Boss" or "负面" => EventLevel.Critical,
+                        "重大威胁" or "小型威胁" or "死亡" or "首领战" or "不利事件" => EventLevel.Critical,
                         "仪式失败" => EventLevel.Warning,
-                        "选择角色" or "游戏结束" or "捆绑" => EventLevel.Silent,
-                        _ => EventLevel.Info  // 正面, 事件, 来人, 成长, 任务, 仪式成功
+                        "角色选择" or "游戏结束" or "汇总信件" => EventLevel.Silent,
+                        _ => EventLevel.Info  // 有利事件, 事件, 访客/加入, 成长, 任务, 仪式成功
                     };
                 case NotificationType.Message:
                     if (!string.IsNullOrEmpty(alertKey))
@@ -178,9 +178,9 @@ namespace RimWorldMCP.Harmony
                     }
                     return dangerLabel switch
                     {
-                        "大威胁" or "小威胁" or "角色死亡" or "健康事件" or "负面" or "游戏减速" or "被困-紧急" or "被困" => EventLevel.Critical,
-                        "拒绝" or "静默" => EventLevel.Silent,
-                        _ => EventLevel.Info  // 事件, 正面, 完成, 状态解除
+                        "重大威胁" or "小型威胁" or "死亡" or "伤病" or "不利事件" or "游戏减速" or "被困-紧急" or "被困" => EventLevel.Critical,
+                        "操作无效" or "静默" => EventLevel.Silent,
+                        _ => EventLevel.Info  // 事件, 有利事件, 完成, 已解除, 提醒, 提示
                     };
                 case NotificationType.AlertStart:
                     if (!string.IsNullOrEmpty(alertKey))
@@ -405,12 +405,12 @@ namespace RimWorldMCP.Harmony
         {
             return dangerLabel switch
             {
-                "大威胁" or "小威胁" or "Boss" => "Combat",
-                "死亡" or "角色死亡" => "Combat",
-                "健康事件" => "Health",
+                "重大威胁" or "小型威胁" or "首领战" => "Combat",
+                "死亡" => "Combat",
+                "伤病" => "Health",
                 "食物" => "Food",
                 "被困" or "被困-紧急" => "Survival",
-                "正面" or "事件" or "来人" or "成长" => "Economy",
+                "有利事件" or "事件" or "访客/加入" or "成长" => "Economy",
                 "研究" => "Research",
                 "建造" or "制作" or "蓝图" => "Construction",
                 "仪式失败" or "仪式成功" => "Mood",

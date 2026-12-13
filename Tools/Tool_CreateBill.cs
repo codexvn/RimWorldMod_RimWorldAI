@@ -135,7 +135,7 @@ namespace RimWorldMCP.Tools
 
                     var pos = targetTable.Position;
                     var sb = new StringBuilder();
-                    sb.AppendLine($"已在 {tableLabel} (ID:{targetTable.thingIDNumber}) 创建制造单据:");
+                    sb.AppendLine($"已在 {tableLabel} (ID:{targetTable.thingIDNumber}) 创建生产清单:");
                     sb.AppendLine($"- 配方: {billLabel} ({recipeDefName})");
                     sb.AppendLine($"- 模式: {repeatText}");
                     sb.AppendLine($"- 位置: ({pos.x}, {pos.z})");
@@ -150,14 +150,14 @@ namespace RimWorldMCP.Tools
                             missingSummaries[i] = $"{summary} x{recipe.ingredients[i].GetBaseCount()}";
                         }
                         sb.AppendLine();
-                        sb.Append($"⚠ 所需材料: {string.Join(", ", missingSummaries)}（单据已创建，殖民者会等待材料到位后自动开始）");
+                        sb.Append($"⚠ 所需材料: {string.Join(", ", missingSummaries)}（清单已创建，殖民者会等待材料到位后自动开始）");
                     }
 
                     return ToolResult.Success(sb.ToString());
                 }
                 catch (Exception ex)
                 {
-                    return ToolResult.Error($"创建制造单据失败: {ex.Message}");
+                    return ToolResult.Error($"创建生产清单失败: {ex.Message}");
                 }
             });
         }

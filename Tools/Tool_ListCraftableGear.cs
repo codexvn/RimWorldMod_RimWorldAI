@@ -111,7 +111,7 @@ namespace RimWorldMCP.Tools
                     {
                         sb.AppendLine("### 远程武器");
                         sb.AppendLine();
-                        sb.AppendLine("| # | 配方 | defName | 伤害 | 射程 | 热身 | 冷却 | 所需科技 | 技能 | 工作台 | 工作量 |");
+                        sb.AppendLine("| # | 配方 | defName | 伤害 | 射程 | 瞄准时间 | 冷却 | 所需科技 | 技能 | 工作台 | 工作量 |");
                         sb.AppendLine("|---|------|---------|------|------|------|------|----------|------|--------|--------|");
 
                         var idx = (page - 1) * pageSize;
@@ -179,7 +179,7 @@ namespace RimWorldMCP.Tools
                     {
                         sb.AppendLine("### 装备");
                         sb.AppendLine();
-                        sb.AppendLine("| # | 配方 | defName | 利刃 | 钝击 | 热能 | 覆盖 | 层 | 所需科技 | 技能 | 工作台 | 工作量 |");
+                        sb.AppendLine("| # | 配方 | defName | 利器 | 钝器 | 热能 | 覆盖 | 层 | 所需科技 | 技能 | 工作台 | 工作量 |");
                         sb.AppendLine("|---|------|---------|------|------|------|------|----|----------|------|--------|--------|");
 
                         var idx = (page - 1) * pageSize;

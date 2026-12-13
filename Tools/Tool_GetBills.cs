@@ -146,7 +146,7 @@ namespace RimWorldMCP.Tools
                     sb.AppendLine();
                 }
 
-                sb.AppendLine($"**统计**: 共 {totalBills} 个工作单");
+                sb.AppendLine($"**统计**: 共 {totalBills} 条生产清单");
 
                 int totalPages = (int)Math.Ceiling((double)totalBills / pageSize);
                 if (totalBills > pageSize)

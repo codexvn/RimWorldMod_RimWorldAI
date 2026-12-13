@@ -20,13 +20,13 @@ namespace RimWorldMCP.Tools
 
         private const string ObserveDescription =
             "可选，默认 []（仅返回极简时间/人口/敌人底板）。按需指定推进结束后附加的状态模块，各枚举返回内容与样例：\n" +
-            "- mood：平均心情、崩溃风险人员与趋势、期望/娱乐种类缺口、共性负向与风险人员减益。样例：`- 心情与期望: 平均 61% | 风险(1人): Alice 29%→18%(崩线35%) | 期望: 中等(娱乐种类 2/4，缺2种)` / `- 共性负向想法: [状态]破烂衣物: 3人(-3)` / `  - Alice 减益: 缺乏娱乐-10, 疼痛-8`\n" +
+            "- mood：平均心情、崩溃风险人员与趋势、期望/娱乐类型缺口、多人负面情绪与风险人员扣分项。样例：`- 心情与期望: 平均 61% | 风险(1人): Alice 29%→18%(崩溃阈值35%) | 期望: 中等(娱乐类型 2/4，缺2种)` / `- 多人负面情绪: [持续]破烂衣物: 3人(-3)` / `  - Alice 扣分项: 缺乏娱乐-10, 疼痛-8`\n" +
             "- resources：食物份数与可用天数、关键建材库存、电网发电/用电/储电、当前研究进度。样例：`- 资源: 食物 24份(约2天) | 钢铁420/原木310/零部件8` / `- 设施: 电力 2.4/1.8kW(盈余0.6kW，储电78%) | 研究: 炮塔(64%)`\n" +
-            "- threat：有效财富拆解与当前袭击点数（与 raid 同传时自动去重）。样例：`- 有效财富: 118,500（物品 62,000 / 建筑×0.5 31,500 / 生物 25,000）` / `- 当前袭击点数: 1,420 pt（财富 850 + 人口/战宠 320，适应 1.05 × 难度 1.00）`\n" +
+            "- threat：袭击计算财富拆解与当前袭击点数（与 raid 同传时自动去重）。样例：`- 袭击计算财富: 118,500（物品 62,000 / 建筑×0.5 31,500 / 生物 25,000）` / `- 当前袭击点数: 1,420 点（财富 850 + 人口/战宠 320，适应系数 1.05 × 难度 1.00）`\n" +
             "- alerts：活跃原生警报清单。样例：`- 活跃警报: [!!]极度崩溃风险, [!]食物不足`\n" +
             "- construction：未完成蓝图/框架计数、Top5 类型、待料缺口（⚠表示库存不足）与占位阻塞。样例：`- 建造: 蓝图 12 / 框架 3（Wall×10, Bed×2）` / `  - 待料: 钢铁缺120(库80⚠)` / `  - 占位: 1处（(142,135)Wall←松树(142,135)）`\n" +
-            "- colonists：逐人紧凑位置、血量/流血、心情、状态标记与当前任务。样例：`- Alice(ID:1024) (140,132) 血86%/流血12% 心45%[征召] | 站立`\n" +
-            "- raid：点数拆解、已解锁袭击/抵达方式及各敌对派系下波量化推演。样例：`- 海盗: 6~9人(中位8) | 兵种: 枪手×4, 近战×2 | 武器: 突击步枪(射31/穿16%) | 护甲: 锐40~65%`";
+            "- colonists：逐人紧凑位置、血量/流血、心情、能力受损标记、状态标记与当前任务。样例：`- Alice(ID:1024) (140,132) 血86%/流血12% 心45% [移动55%][征召] | 站立`\n" +
+            "- raid：点数拆解、已解锁袭击/抵达方式及各敌对派系下波规模估算。样例：`- 海盗: 6~9人(中位8) | 兵种: 枪手×4, 近战×2 | 武器: 突击步枪(射31/穿16%) | 护甲: 利器40~65%`";
 
         private static bool IsAutoScreenshotEnabled =>
             RimWorldMCPMod.Instance?.Settings?.AutoScreenshotOnAdvance ?? true;
@@ -50,7 +50,7 @@ namespace RimWorldMCP.Tools
                     {
                         type = "string",
                         @enum = ValidObserveSections,
-                        description = "状态模块名：mood=心情与减益, resources=资源/电力/研究, threat=财富与袭击点数, alerts=活跃警报, construction=建造待料/占位, colonists=逐人位置/血量/任务, raid=各派系袭击推演"
+                        description = "状态模块名：mood=心情与扣分项, resources=资源/电力/研究, threat=财富与袭击点数, alerts=活跃警报, construction=建造待料/占位, colonists=逐人位置/血量/能力/任务, raid=各派系袭击估算"
                     },
                     description = ObserveDescription
                 };
@@ -142,9 +142,9 @@ namespace RimWorldMCP.Tools
             if (interrupted)
             {
                 string dur = elapsed > 0 ? $"，{FormatGameDuration(elapsed)}" : "";
-                return $"已推进 {elapsed} / {requested} tick{dur}，剩余 {remaining} tick，耗时 {wallSec:0.1}s";
+                return $"已推进 {elapsed} / {requested} tick{dur}，剩余 {remaining} tick，耗时 {wallSec:0.1}秒";
             }
-            return $"已推进 {elapsed} tick（{FormatGameDuration(elapsed)}，耗时 {wallSec:0.1}s）";
+            return $"已推进 {elapsed} tick（{FormatGameDuration(elapsed)}，耗时 {wallSec:0.1}秒）";
         }
 
         private static void DisposeCombatSubscription()
@@ -437,12 +437,13 @@ namespace RimWorldMCP.Tools
                 float bleed = c.health?.hediffSet?.BleedRateTotal ?? 0f;
                 string bleedStr = bleed > 0.05f ? $"/流血{bleed * 100f:0}%" : "";
                 string moodStr = c.needs?.mood != null ? $" 心{Mathf.RoundToInt(c.needs.mood.CurLevelPercentage * 100f)}%" : "";
+                string impairTag = PawnHealthHelper.BuildAdvanceTickImpairmentTag(c);
                 var flags = new StringBuilder();
                 if (c.Downed) flags.Append("[倒地]");
                 if (c.Drafted) flags.Append("[征召]");
                 if (c.MentalStateDef != null) flags.Append($"[{PlainTextHelper.Strip(c.MentalStateDef.LabelCap)}]");
                 string job = c.CurJob != null ? PlainTextHelper.Strip(c.CurJob.GetReport(c)) : "空闲";
-                sb.AppendLine($"  - {name}(ID:{c.thingIDNumber}) ({c.Position.x},{c.Position.z}) 血{hpPct}%{bleedStr}{moodStr}{flags} | {job}");
+                sb.AppendLine($"  - {name}(ID:{c.thingIDNumber}) ({c.Position.x},{c.Position.z}) 血{hpPct}%{bleedStr}{moodStr}{impairTag}{flags} | {job}");
             }
         }
 

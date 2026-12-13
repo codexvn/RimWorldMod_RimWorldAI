@@ -87,7 +87,7 @@ namespace RimWorldMCP.Tools
                     }
 
                     sb.AppendLine();
-                    sb.AppendLine("说明：这是从地图状态、标记、工作单和角色状态汇总出的待办来源，不等同于 RimWorld 内部实时 Job 队列。");
+                    sb.AppendLine("说明：这是从地图状态、标记、生产清单和角色状态汇总出的待办来源，不等同于 RimWorld 内部实时 Job 队列。");
                     return ToolResult.Success(sb.ToString().TrimEnd());
                 }
                 catch (Exception ex)

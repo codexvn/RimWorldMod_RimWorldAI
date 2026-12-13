@@ -81,6 +81,12 @@ namespace RimWorldMCP.Harmony
                 try
                 {
                     if (msg == null || string.IsNullOrEmpty(msg.text)) return;
+                    // 忽略本 Mod 截帧产生的临时 png 保存提示，避免混入事件流与下次推进积压
+                    if (msg.def == MessageTypeDefOf.TaskCompletion
+                        && msg.text.IndexOf("mcp_", StringComparison.OrdinalIgnoreCase) >= 0
+                        && msg.text.IndexOf(".png", StringComparison.OrdinalIgnoreCase) >= 0)
+                        return;
+
                     string id;
                     var loadRef = msg as ILoadReferenceable;
                     if (loadRef != null)
@@ -101,7 +107,8 @@ namespace RimWorldMCP.Harmony
                         DangerLabel = ClassifyMessage(msg.def),
                         Tick = Find.TickManager?.TicksGame ?? 0,
                         Location = NotificationBus.FormatLookTargets(msg.lookTargets),
-                        AlertKey = _activeCriticalAlertKey
+                        AlertKey = _activeCriticalAlertKey,
+                        IsSilent = msg.def == MessageTypeDefOf.SilentInput
                     });
                 }
                 catch (Exception ex)
@@ -212,23 +219,23 @@ namespace RimWorldMCP.Harmony
 
         private static string ClassifyLetter(LetterDef def)
         {
-            if (def == LetterDefOf.ThreatBig) return "大威胁";
-            if (def == LetterDefOf.ThreatSmall) return "小威胁";
-            if (def == LetterDefOf.NegativeEvent) return "负面";
-            if (def == LetterDefOf.PositiveEvent) return "正面";
+            if (def == LetterDefOf.ThreatBig) return "重大威胁";
+            if (def == LetterDefOf.ThreatSmall) return "小型威胁";
+            if (def == LetterDefOf.NegativeEvent) return "不利事件";
+            if (def == LetterDefOf.PositiveEvent) return "有利事件";
             if (def == LetterDefOf.Death) return "死亡";
             if (def == LetterDefOf.NeutralEvent) return "事件";
-            if (def == LetterDefOf.AcceptVisitors || def == LetterDefOf.AcceptJoiner) return "来人";
+            if (def == LetterDefOf.AcceptVisitors || def == LetterDefOf.AcceptJoiner) return "访客/加入";
             if (def == LetterDefOf.BabyBirth || def == LetterDefOf.BabyToChild
                 || def == LetterDefOf.ChildToAdult || def == LetterDefOf.ChildBirthday) return "成长";
             if (def == LetterDefOf.RelicHuntInstallationFound || def == LetterDefOf.EntityDiscovered) return "任务";
             if (def == LetterDefOf.RitualOutcomePositive) return "仪式成功";
             if (def == LetterDefOf.RitualOutcomeNegative) return "仪式失败";
-            if (def == LetterDefOf.ChoosePawn) return "选择角色";
+            if (def == LetterDefOf.ChoosePawn) return "角色选择";
             if (def == LetterDefOf.GameEnded) return "游戏结束";
-            if (def == LetterDefOf.Bossgroup) return "Boss";
-            if (def == LetterDefOf.BundleLetter) return "捆绑";
-            if (def == LetterDefOf.AcceptCreepJoiner) return "来人";
+            if (def == LetterDefOf.Bossgroup) return "首领战";
+            if (def == LetterDefOf.BundleLetter) return "汇总信件";
+            if (def == LetterDefOf.AcceptCreepJoiner) return "访客/加入";
             return "通知";
         }
 
@@ -247,18 +254,18 @@ namespace RimWorldMCP.Harmony
 
         private static string ClassifyMessage(MessageTypeDef? def)
         {
-            if (def == MessageTypeDefOf.ThreatBig) return "大威胁";
-            if (def == MessageTypeDefOf.ThreatSmall) return "小威胁";
-            if (def == MessageTypeDefOf.PawnDeath) return "角色死亡";
-            if (def == MessageTypeDefOf.NegativeHealthEvent) return "健康事件";
-            if (def == MessageTypeDefOf.NegativeEvent) return "负面";
+            if (def == MessageTypeDefOf.ThreatBig) return "重大威胁";
+            if (def == MessageTypeDefOf.ThreatSmall) return "小型威胁";
+            if (def == MessageTypeDefOf.PawnDeath) return "死亡";
+            if (def == MessageTypeDefOf.NegativeHealthEvent) return "伤病";
+            if (def == MessageTypeDefOf.NegativeEvent) return "不利事件";
             if (def == MessageTypeDefOf.NeutralEvent) return "事件";
-            if (def == MessageTypeDefOf.PositiveEvent) return "正面";
+            if (def == MessageTypeDefOf.PositiveEvent) return "有利事件";
             if (def == MessageTypeDefOf.TaskCompletion) return "完成";
-            if (def == MessageTypeDefOf.SituationResolved) return "状态解除";
-            if (def == MessageTypeDefOf.RejectInput) return "拒绝";
-            if (def == MessageTypeDefOf.CautionInput) return "警告";
-            if (def == MessageTypeDefOf.SilentInput) return "静默";
+            if (def == MessageTypeDefOf.SituationResolved) return "已解除";
+            if (def == MessageTypeDefOf.RejectInput) return "操作无效";
+            if (def == MessageTypeDefOf.CautionInput) return "提醒";
+            if (def == MessageTypeDefOf.SilentInput) return "提示";
             return def?.defName ?? "消息";
         }
     }

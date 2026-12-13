@@ -9,13 +9,14 @@ using Verse.AI;
 using Verse.AI.Group;
 using RimWorld;
 using RimWorldMCP;
+using RimWorldMCP.Helpers;
 
 namespace RimWorldMCP.Tools
 {
     public class Tool_GetColonists : ITool, IReadOnlyTool
     {
         public string Name => "get_colonists";
-        public string Description => "获取所有殖民者的详细信息，包括技能等级、心情、健康状态、当前装备和工作任务。可按名称过滤。";
+        public string Description => "获取所有殖民者的详细信息，包括技能等级、心情、健康状态（含残缺/伤病导致的移速与身体能力异常）、当前装备和工作任务。可按名称过滤。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -138,30 +139,33 @@ namespace RimWorldMCP.Tools
             {
                 float hp = pawn.health?.summaryHealth?.SummaryHealthPercent ?? 1f;
                 float pain = pawn.health?.hediffSet?.PainTotal ?? 0f;
-                string hpStr = $"血量:{hp * 100:F0}%";
-                if (pain > 0.05f) hpStr += $" 疼痛:{pain * 100:F0}%";
+                float bleed = pawn.health?.hediffSet?.BleedRateTotal ?? 0f;
+                var summary = new List<string>();
+
+                string hpStr = $"血量:{hp * 100f:F0}%";
+                if (bleed > 0.01f) hpStr += $" 流血:{bleed * 100f:F0}%/天";
+                if (pain > 0.05f) hpStr += $" 疼痛:{pain * 100f:F0}%";
                 if (pawn.Downed) hpStr += " 倒地!";
+                summary.Add(hpStr);
+
+                string impairment = PawnHealthHelper.BuildCompactImpairmentSummary(pawn);
+                if (!string.IsNullOrEmpty(impairment))
+                    summary.Add(impairment);
 
                 var hediffs = pawn.health?.hediffSet?.hediffs;
-                if (hediffs == null || hediffs.Count == 0) return hpStr;
-
-                var injuries = new List<string>();
-                foreach (var h in hediffs)
+                if (hediffs != null && hediffs.Count > 0)
                 {
-                    if (!h.Visible) continue;
-                    if (h.def.defName == "Anesthetic" || h.def.defName == "Sedated") continue;
-
-                    string part = h.Part?.Label ?? "";
-                    string severity = h.Severity > 0.01f ? $" ({h.Severity * 100:F0}%)" : "";
-                    string line;
-                    if (!string.IsNullOrEmpty(part))
-                        line = $"{h.Label}{severity}({part})";
-                    else
-                        line = $"{h.Label}{severity}";
-                    injuries.Add(line);
+                    var items = new List<string>();
+                    foreach (var h in hediffs)
+                    {
+                        if (!h.Visible) continue;
+                        items.Add(PawnHealthHelper.FormatHediffCompact(h));
+                    }
+                    if (items.Count > 0)
+                        summary.Add(string.Join("; ", items));
                 }
 
-                return injuries.Count > 0 ? $"{hpStr} | {string.Join("; ", injuries)}" : hpStr;
+                return string.Join(" | ", summary);
             }
             catch (Exception ex) { McpLog.Warn($"[GetColonists] 数据读取失败: {ex.Message}"); return "无法读取"; }
         }

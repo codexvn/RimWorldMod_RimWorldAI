@@ -157,7 +157,7 @@ namespace RimWorldMCP.Tools
             if (pawn.Downed)
                 return "已倒地，无法部署。";
             if (pawn.Deathresting)
-                return "濒死休眠中，无法部署。";
+                return "死眠中，无法部署。";
             if (!pawn.health.capacities.CapableOf(PawnCapacityDefOf.Moving))
                 return "无法移动。";
             if (pawn.drafter == null)
@@ -207,7 +207,7 @@ namespace RimWorldMCP.Tools
             {
                 "melee" => "近战守位",
                 "ranged" => "远程自动开火",
-                "hold" => "纯待命",
+                "hold" => "原地待命",
                 _ => role
             };
         }

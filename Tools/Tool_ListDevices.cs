@@ -110,7 +110,7 @@ namespace RimWorldMCP.Tools
 
                     var sb = new StringBuilder();
                     sb.AppendLine($"## 设备列表 共 {total} 条");
-                    sb.AppendLine("| ID | 名称 | defName | 位置 | 关键组件 | adapter操作 | UI | ");
+                    sb.AppendLine("| ID | 名称 | defName | 位置 | 关键组件 | 内置操作 | 界面按钮 | ");
                     sb.AppendLine("|---:|---|---|---|---|---|---|");
                     foreach (var thing in paged)
                     {

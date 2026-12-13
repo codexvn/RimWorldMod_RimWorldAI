@@ -216,7 +216,7 @@ namespace RimWorldMCP.Tools
                     {
                         var preview = new StringBuilder();
                         preview.AppendLine($"预览: {faction.Name} / {traderKind.label}");
-                        preview.AppendLine($"缓存 TTL: {CacheTTLTicks / 2500:F1} 游戏小时\n");
+                        preview.AppendLine($"货单缓存时长: {CacheTTLTicks / 2500:F1} 游戏小时\n");
 
                         int shown = 0;
                         foreach (var t in tradeables.OrderByDescending(t => t.AnyThing?.MarketValue ?? 0f))

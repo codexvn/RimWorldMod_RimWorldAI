@@ -51,7 +51,7 @@ namespace RimWorldMCP
         public static string? IncapableReason(Pawn pawn)
         {
             if (pawn.Downed) return $"{pawn.LabelShort} 已倒地";
-            if (pawn.Deathresting) return $"{pawn.LabelShort} 濒死休眠中";
+            if (pawn.Deathresting) return $"{pawn.LabelShort} 死眠中";
             return null;
         }
     }

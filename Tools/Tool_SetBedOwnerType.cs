@@ -12,7 +12,7 @@ namespace RimWorldMCP.Tools
     public class Tool_SetBedOwnerType : ITool, IRequiresAdvanceTick
     {
         public string Name => "set_bed_owner_type";
-        public string Description => "设置床的归属类型（殖民者/俘虏/奴隶）。切换为俘虏时会触发同房间级联转换。传 force=true 可跳过安全校验。";
+        public string Description => "设置床的归属类型（殖民者/囚犯/奴隶）。切换为囚犯时会触发同房间级联转换。传 force=true 可跳过安全校验。";
 
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
@@ -85,13 +85,13 @@ namespace RimWorldMCP.Tools
                     var district = bed.GetDistrict(RegionType.Set_Passable);
                     string oldRoomRole = room?.Role?.label ?? "无";
 
-                    // 1. TouchesMapEdge 检测（切换为俘虏时 —— 硬约束）
+                    // 1. TouchesMapEdge 检测（切换为囚犯时 —— 硬约束）
                     if (targetType == BedOwnerType.Prisoner && room != null && room.TouchesMapEdge)
-                        return ToolResult.Error("该房间接触地图边缘，无法设为俘虏床。请先用墙壁封闭地图边缘再试。");
+                        return ToolResult.Error("该房间接触地图边缘，无法设为囚犯床。请先用墙壁封闭地图边缘再试。");
 
                     // 2. 非封闭/超大房间检测
                     if (targetType == BedOwnerType.Prisoner && room != null && (!room.ProperRoom || room.IsHuge))
-                        return ToolResult.Error("该房间不是有效的封闭房间（露天或太大），无法设为俘虏床。");
+                        return ToolResult.Error("该房间不是有效的封闭房间（露天或太大），无法设为囚犯床。");
 
                     // 3. 收集同房所有床信息
                     int otherBedsTotal = 0;
@@ -227,7 +227,7 @@ namespace RimWorldMCP.Tools
                             }
                         }
                         if (prisonerBedsAfter > 1)
-                            result.AppendLine($"同房共 {prisonerBedsAfter} 张床已转为俘虏用床。");
+                            result.AppendLine($"同房共 {prisonerBedsAfter} 张床已转为囚犯用床。");
                         if (colonistBedsAfter > 0)
                             result.AppendLine($"注意：同房仍有 {colonistBedsAfter} 张殖民者床，可能不符合囚室要求。");
                     }
@@ -241,7 +241,7 @@ namespace RimWorldMCP.Tools
                                     prisonerBedsAfter++;
                         }
                         if (prisonerBedsAfter > 0)
-                            result.AppendLine($"注意：同房仍有 {prisonerBedsAfter} 张俘虏床，房间仍为囚室。");
+                            result.AppendLine($"注意：同房仍有 {prisonerBedsAfter} 张囚犯床，房间仍为囚室。");
                     }
 
                     // 其他床概要

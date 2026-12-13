@@ -101,7 +101,7 @@ namespace RimWorldMCP
                     string foodDays = colonists.Count > 0
                         ? $"，约 {NativeAlertHelper.CalcFoodDays(map, colonists.Count)} 天（按 {colonists.Count} 人、每人每天 {NativeAlertHelper.NutritionPerColonistPerDay:0.0#} 营养计）"
                         : "";
-                    sb.AppendLine($"- 食物储备: 人体可食 {foodPortions} 份{foodDays}{NativeAlertHelper.BuildColonistFoodNote(map)}");
+                    sb.AppendLine($"- 食物储备: 殖民者可食 {foodPortions} 份{foodDays}{NativeAlertHelper.BuildColonistFoodNote(map)}");
                 }
             }
 
@@ -199,7 +199,7 @@ namespace RimWorldMCP
             catch (Exception ex) { McpLog.Warn($"[GameContext] 读取警报失败: {ex.Message}"); }
 
             sb.AppendLine();
-            sb.AppendLine("## 当前工作单");
+            sb.AppendLine("## 当前生产清单");
             if (map != null)
             {
                 try

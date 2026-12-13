@@ -209,12 +209,12 @@ namespace RimWorldMCP.Helpers
         public static void AppendContextLines(StringBuilder sb, Map map)
         {
             var b = ComputeBreakdown(map);
-            string fixedTag = b.FixedWealthMode ? " [独立财富进度]" : "";
-            sb.AppendLine($"- 有效财富: {b.EffectiveWealth:N0}（物品 {b.WealthItems:N0} / 建筑×0.5 {b.WealthBuildingsHalf:N0} / 生物 {b.WealthPawns:N0}）{fixedTag}");
-            sb.AppendLine($"- 当前袭击点数: {b.CurrentPoints:N0} pt（财富 {b.WealthPoints:N0} + 人口/战宠 {b.PawnPoints:N0}，适应 {b.AdaptFactor:F2} × 难度 {b.ThreatScale:F2}，推演见 get_defense_status）");
+            string fixedTag = b.FixedWealthMode ? " [按天数递增进度]" : "";
+            sb.AppendLine($"- 袭击计算财富: {b.EffectiveWealth:N0}（物品 {b.WealthItems:N0} / 建筑×0.5 {b.WealthBuildingsHalf:N0} / 生物 {b.WealthPawns:N0}）{fixedTag}");
+            sb.AppendLine($"- 当前袭击点数: {b.CurrentPoints:N0} 点（财富 {b.WealthPoints:N0} + 人口/战宠 {b.PawnPoints:N0}，适应系数 {b.AdaptFactor:F2} × 难度 {b.ThreatScale:F2}，规模估算见 get_defense_status）");
         }
 
-        /// <summary>供 get_defense_status 使用的紧凑纯数据袭击量化推演</summary>
+        /// <summary>供 get_defense_status 使用的紧凑纯数据袭击规模估算</summary>
         public static void AppendDefenseRaidReport(StringBuilder sb, Map map, float? simPoints = null)
         {
             var b = ComputeBreakdown(map);
@@ -224,12 +224,12 @@ namespace RimWorldMCP.Helpers
 
             sb.AppendLine();
             sb.AppendLine(simPoints.HasValue
-                ? $"### 袭击规模量化推演（模拟点数: {evalPoints:N0} pt，当前基准: {b.CurrentPoints:N0} pt）"
-                : $"### 袭击规模量化推演（当前基准: {evalPoints:N0} pt）");
+                ? $"### 袭击规模估算（模拟点数: {evalPoints:N0} 点，当前基准: {b.CurrentPoints:N0} 点）"
+                : $"### 袭击规模估算（当前基准: {evalPoints:N0} 点）");
             sb.AppendLine();
 
-            string fixedTag = b.FixedWealthMode ? " [独立财富进度]" : "";
-            sb.AppendLine($"- 点数拆解: 财富 {b.WealthPoints:N0}pt + 人口/战宠 {b.PawnPoints:N0}pt × 适应 {b.AdaptFactor:F2} × 难度 {b.ThreatScale:F2} × 天数 {b.DaysFactor:F2} | 有效财富 {b.EffectiveWealth:N0}（物 {b.WealthItems:N0} / 建×0.5 {b.WealthBuildingsHalf:N0} / 生 {b.WealthPawns:N0}）{fixedTag}");
+            string fixedTag = b.FixedWealthMode ? " [按天数递增进度]" : "";
+            sb.AppendLine($"- 点数拆解: 财富 {b.WealthPoints:N0}点 + 人口/战宠 {b.PawnPoints:N0}点 × 适应系数 {b.AdaptFactor:F2} × 难度 {b.ThreatScale:F2} × 天数 {b.DaysFactor:F2} | 袭击计算财富 {b.EffectiveWealth:N0}（物 {b.WealthItems:N0} / 建×0.5 {b.WealthBuildingsHalf:N0} / 生 {b.WealthPawns:N0}）{fixedTag}");
 
             var factions = GetEligibleHostileFactions(map, evalPoints, ignoreEarliestDays: simPoints.HasValue);
             if (factions.Count == 0)
@@ -465,8 +465,8 @@ namespace RimWorldMCP.Helpers
                     ? $"{bluntMax:P0}"
                     : $"{bluntMin:P0}~{bluntMax:P0}";
                 armorText = isMech
-                    ? $"本体 锐{sharpPart}/钝{bluntPart}"
-                    : $"锐{sharpPart}/钝{bluntPart}";
+                    ? $"本体 利器{sharpPart}/钝器{bluntPart}"
+                    : $"利器{sharpPart}/钝器{bluntPart}";
             }
             else
             {

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Threading.Tasks;
+using HarmonyLib;
 using UnityEngine;
 using Verse;
 using RimWorld;
@@ -337,12 +339,17 @@ namespace RimWorldMCP.Tools
             _cameraMoved = true;
         }
 
+        private static readonly FieldInfo? SuppressScreenshotMessageField =
+            AccessTools.Field(typeof(ScreenshotTaker), "suppressMessage");
+
         private void RequestCapture()
         {
             string localFile = ScreenshotFiles.CreateShotFileName(_request.FileName);
             _gameShotPath = Path.Combine(_gameShotFolder, localFile + ".png");
             _targetPath = Path.Combine(ScreenshotFiles.ScreenshotDir, localFile + ".png");
             ScreenshotTaker.TakeNonSteamShot(localFile);
+            // 抑制原版下一帧弹出的「屏幕截图已保存至...」提示，避免污染画面与事件积压队列
+            try { SuppressScreenshotMessageField?.SetValue(null, true); } catch { }
             CaptureRequested = true;
             // 截帧要等引擎渲染下一帧才完成，而引擎在窗口不呈现画面时不渲染（显示器关闭、会话被锁定、窗口最小化）。
             // 代玩的时候用户常常不在电脑前，所以每次都请求一次重绘，让这一帧照常渲染。
