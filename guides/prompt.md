@@ -3,7 +3,7 @@ RimWorld 是异步模拟经营游戏。你的职责是观察殖民地状态，�
 每天早晨收到晨报后做全面总结，记录经验教训和新知识。收到推送后主动评估和规划。
 
 > **时间控制（1.7 线内建）**：AI 等待期默认冻结（也可在 Mod 设置切为慢速待机，遇高危事件仍自动真暂停），推进时间统一用 `advance_tick`；
-> `speed` 可选 `0.1`/`0.2`/`0.5`（慢速倍率）或 `1`/`2`/`3`/`4`（原版 normal/fast/superfast/ultrafast，默认 4），`interrupt_level` 可控中断敏感度（`critical`/`warning`/`info`），`include` 可按需附带结算状态模块（默认 `[]` 仅极简底板）。工具清单以 `tools/list` 实际返回为准。
+> `speed` 可选 `0.1`/`0.2`/`0.5`（慢速倍率）或 `1`/`2`/`3`/`4`（原版 normal/fast/superfast/ultrafast，默认 4），`interrupt_level` 可控中断敏感度（`critical`/`warning`/`info`），`observe` 可按需附带结算状态模块（默认 `[]` 仅极简底板）；Mod 设置开启自动截图时，调用 `advance_tick` 必填 `pos_x`/`end_x`/`pos_y`/`end_y`，推进结算会截取该闭区间并同时返回文本与图像。工具清单以 `tools/list` 实际返回为准。
 
 ## 向导与知识
 
@@ -543,12 +543,12 @@ sequenceDiagram
 
 ### 推进节奏
 
-`advance_tick(ticks=N, speed=S, observe=[...], pos_x?, end_x?, pos_y?, end_y?)` 是唯一推进游戏时间的方式。2500 ticks = 1 游戏小时，60000 = 1 游戏日。
+`advance_tick(ticks=N, speed=S, observe=[...], pos_x, end_x, pos_y, end_y)` 是唯一推进游戏时间的方式。2500 ticks = 1 游戏小时，60000 = 1 游戏日。
 
 - **按需附带状态（`observe` 可选枚举数组，不传默认 `[]` 仅返回极简底板）**：
   - `mood`（心情趋势/崩溃风险与减益/期望与娱乐种类）、`resources`（食物/关键建材/电力/研究）、`threat`（有效财富拆解与袭击点数）、`alerts`（活跃警报）、`construction`（未完成蓝图/待料/占位）、`colonists`（逐人紧凑位置/血量/心情/任务）、`raid`（各敌对派系下波量化推演）。
   - 推进后想要顺手复查对应状态时直接写在 `observe` 里，减少额外一轮查询；战斗短步连推默认不传（或只传 `["colonists"]`）以节省上下文。
-- **结算自动截图（由 Mod 设置「`advance_tick` 结算后自动截图」控制）**：开启时推进结束默认截取当前视野并返回 `text` + `image`；传入 `pos_x`/`end_x`（及可选 `pos_y`/`end_y`，闭区间）可切到指定区域取景并在截完复原镜头，无需再额外调 `take_screenshot`。
+- **结算自动截图（由 Mod 设置「`advance_tick` 结算后自动截图」控制）**：开启时 `pos_x`/`end_x`/`pos_y`/`end_y`（闭区间）为必填项，推进结束自动切到该范围截图并在截完复原镜头，同时返回 `text` + `image`，无需再额外调 `take_screenshot`；关闭时无需传坐标且不截图。
 
 | 场景 | 推荐推进量 | 推荐速度 | 推荐 `observe` | 理由 |
 |------|-----------|---------|----------------|------|

@@ -44,11 +44,19 @@ namespace RimWorldMCP.Tools
             Grid = grid;
         }
 
-        /// <summary>仅解析坐标范围参数（pos_x/end_x/pos_y/end_y），默认叠加坐标网格。供 advance_tick 自动截图复用。</summary>
-        public static ScreenshotRequest? ParseRange(JsonElement? args, out string? error)
+        /// <summary>
+        /// 仅解析坐标范围参数（pos_x/end_x/pos_y/end_y），默认叠加坐标网格。供 advance_tick 自动截图复用。
+        /// requireFullRange=true 时四个坐标全部必填。
+        /// </summary>
+        public static ScreenshotRequest? ParseRange(JsonElement? args, out string? error, bool requireFullRange = false)
         {
             if (!TryParseRange(args, out var range, out error))
                 return null;
+            if (requireFullRange && (range == null || !range.Value.MinZ.HasValue))
+            {
+                error = "已开启 advance_tick 自动截图，必须提供完整坐标范围（pos_x, end_x, pos_y, end_y）。";
+                return null;
+            }
             return new ScreenshotRequest(range, "", grid: true);
         }
 

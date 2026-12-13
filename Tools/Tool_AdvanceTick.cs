@@ -18,29 +18,77 @@ namespace RimWorldMCP.Tools
         private static readonly string[] ValidObserveSections =
             { "mood", "resources", "threat", "alerts", "construction", "colonists", "raid" };
 
+        private const string ObserveDescription =
+            "可选，默认 []（仅返回极简时间/人口/敌人底板）。按需指定推进结束后附加的状态模块，各枚举返回内容与样例：\n" +
+            "- mood：平均心情、崩溃风险人员与趋势、期望/娱乐种类缺口、共性负向与风险人员减益。样例：`- 心情与期望: 平均 61% | 风险(1人): Alice 29%→18%(崩线35%) | 期望: 中等(娱乐种类 2/4，缺2种)` / `- 共性负向想法: [状态]破烂衣物: 3人(-3)` / `  - Alice 减益: 缺乏娱乐-10, 疼痛-8`\n" +
+            "- resources：食物份数与可用天数、关键建材库存、电网发电/用电/储电、当前研究进度。样例：`- 资源: 食物 24份(约2天) | 钢铁420/原木310/零部件8` / `- 设施: 电力 2.4/1.8kW(盈余0.6kW，储电78%) | 研究: 炮塔(64%)`\n" +
+            "- threat：有效财富拆解与当前袭击点数（与 raid 同传时自动去重）。样例：`- 有效财富: 118,500（物品 62,000 / 建筑×0.5 31,500 / 生物 25,000）` / `- 当前袭击点数: 1,420 pt（财富 850 + 人口/战宠 320，适应 1.05 × 难度 1.00）`\n" +
+            "- alerts：活跃原生警报清单。样例：`- 活跃警报: [!!]极度崩溃风险, [!]食物不足`\n" +
+            "- construction：未完成蓝图/框架计数、Top5 类型、待料缺口（⚠表示库存不足）与占位阻塞。样例：`- 建造: 蓝图 12 / 框架 3（Wall×10, Bed×2）` / `  - 待料: 钢铁缺120(库80⚠)` / `  - 占位: 1处（(142,135)Wall←松树(142,135)）`\n" +
+            "- colonists：逐人紧凑位置、血量/流血、心情、状态标记与当前任务。样例：`- Alice(ID:1024) (140,132) 血86%/流血12% 心45%[征召] | 站立`\n" +
+            "- raid：点数拆解、已解锁袭击/抵达方式及各敌对派系下波量化推演。样例：`- 海盗: 6~9人(中位8) | 兵种: 枪手×4, 近战×2 | 武器: 突击步枪(射31/穿16%) | 护甲: 锐40~65%`";
+
+        private static bool IsAutoScreenshotEnabled =>
+            RimWorldMCPMod.Instance?.Settings?.AutoScreenshotOnAdvance ?? true;
+
         public string Name => "advance_tick";
-        public string Description => "受控推进游戏时间（冻结/慢速托管模式下的时间推进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.1/0.2/0.5 为本 Mod 通过补丁实现的慢速倍率）；interrupt_level 为事件中断阈值（info/warning/critical，默认 warning），低于阈值的事件不会中断推进但仍会随返回带出；observe 为可选状态枚举数组（默认 [] 仅返回极简时间/人口/敌人底板，按需附加 mood/resources/threat/alerts/construction/colonists/raid）。当 Mod 设置开启「advance_tick 结算后自动截图」时，推进结束会默认截取当前视野（或传 pos_x/end_x 及可选 pos_y/end_y 切到该闭区间取景并在截完复原镜头，叠加坐标网格），同时返回文本与 Image content。我方单位受伤、任一此前未逃跑的殖民者新进入逃跑状态，或任一此前不空闲的殖民者变为空闲时也会中断。结束后按当前时间策略恢复。";
-        public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
+        public string Description => IsAutoScreenshotEnabled
+            ? "受控推进游戏时间（冻结/慢速托管模式下的时间推进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.1/0.2/0.5 为本 Mod 通过补丁实现的慢速倍率）；interrupt_level 为事件中断阈值（info/warning/critical，默认 warning），低于阈值的事件不会中断推进但仍会随返回带出；observe 为可选状态枚举数组（默认 [] 仅返回极简时间/人口/敌人底板，按需附加 mood/resources/threat/alerts/construction/colonists/raid）。当前已开启结算自动截图：必须提供 pos_x/end_x/pos_y/end_y 闭区间坐标，推进结束后会切到该范围截取原分辨率带网格 JPEG 并复原镜头，同时返回文本与 Image content。我方单位受伤、任一此前未逃跑的殖民者新进入逃跑状态，或任一此前不空闲的殖民者变为空闲时也会中断。结束后按当前时间策略恢复。"
+            : "受控推进游戏时间（冻结/慢速托管模式下的时间推进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.1/0.2/0.5 为本 Mod 通过补丁实现的慢速倍率）；interrupt_level 为事件中断阈值（info/warning/critical，默认 warning），低于阈值的事件不会中断推进但仍会随返回带出；observe 为可选状态枚举数组（默认 [] 仅返回极简时间/人口/敌人底板，按需附加 mood/resources/threat/alerts/construction/colonists/raid）。我方单位受伤、任一此前未逃跑的殖民者新进入逃跑状态，或任一此前不空闲的殖民者变为空闲时也会中断。结束后按当前时间策略恢复。";
+
+        public JsonElement InputSchema
         {
-            type = "object",
-            properties = new
+            get
             {
-                ticks = new { type = "integer", description = "要运行的 tick 数（1~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
-                speed = new { type = "number", description = $"可选，默认 4。取值支持游戏档位序号 1/2/3/4（对应 normal/fast/superfast/ultrafast：{GameSpeedHelper.GearMultipliers}）以及慢速倍率 0.1/0.2/0.5（{GameSpeedHelper.SlowSpeedSummary}）。{GameSpeedHelper.MultiplierVaries}。" },
-                interrupt_level = new { type = "string", @enum = new[] { "info", "warning", "critical" }, description = "可选，默认 warning。触发推进中断的最低事件等级：info（所有信件/消息/警报激活与解除）、warning（仪式失败、高危及以上警报、威胁/负面/死亡等）、critical（仅威胁/死亡/健康/负面/减速/被困及紧急警报）。未达阈值的事件仍会在返回中列出。" },
-                observe = new
+                var ticksProp = new { type = "integer", description = "要运行的 tick 数（1~60000）。2500 tick = 1 游戏小时。" };
+                var speedProp = new { type = "number", description = $"可选，默认 4。取值支持游戏档位序号 1/2/3/4（对应 normal/fast/superfast/ultrafast：{GameSpeedHelper.GearMultipliers}）以及慢速倍率 0.1/0.2/0.5（{GameSpeedHelper.SlowSpeedSummary}）。{GameSpeedHelper.MultiplierVaries}。" };
+                var interruptProp = new { type = "string", @enum = new[] { "info", "warning", "critical" }, description = "可选，默认 warning。触发推进中断的最低事件等级：info（所有信件/消息/警报激活与解除）、warning（仪式失败、高危及以上警报、威胁/负面/死亡等）、critical（仅威胁/死亡/健康/负面/减速/被困及紧急警报）。未达阈值的事件仍会在返回中列出。" };
+                var observeProp = new
                 {
                     type = "array",
-                    items = new { type = "string", @enum = ValidObserveSections },
-                    description = "可选，默认 []（仅返回极简时间/人口/敌人底板）。按需指定推进结束后一并返回的状态模块：mood=心情趋势/崩溃风险与减益/期望娱乐缺口，resources=食物/关键建材/电力/研究，threat=有效财富拆解与袭击点数，alerts=活跃警报，construction=未完成蓝图/待料/占位，colonists=逐人紧凑位置/血量/心情/任务，raid=各敌对派系下波量化推演。"
-                },
-                pos_x = new { type = "integer", description = "自动截图取景范围最小 X 坐标（可选，闭区间）。不传任何坐标时截取当前视野，镜头不动。" },
-                end_x = new { type = "integer", description = "自动截图取景范围最大 X 坐标（含）。必须与 pos_x 同时提供。" },
-                pos_y = new { type = "integer", description = "自动截图取景范围最小 Y 坐标（可选，需与 end_y 同时提供，且必须同时提供 pos_x/end_x；不传则沿用当前视野纵向位置）。" },
-                end_y = new { type = "integer", description = "自动截图取景范围最大 Y 坐标（含，可选）。" }
-            },
-            required = new[] { "ticks" }
-        });
+                    items = new
+                    {
+                        type = "string",
+                        @enum = ValidObserveSections,
+                        description = "状态模块名：mood=心情与减益, resources=资源/电力/研究, threat=财富与袭击点数, alerts=活跃警报, construction=建造待料/占位, colonists=逐人位置/血量/任务, raid=各派系袭击推演"
+                    },
+                    description = ObserveDescription
+                };
+
+                if (IsAutoScreenshotEnabled)
+                {
+                    return JsonSerializer.SerializeToElement(new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            ticks = ticksProp,
+                            speed = speedProp,
+                            interrupt_level = interruptProp,
+                            observe = observeProp,
+                            pos_x = new { type = "integer", description = "必填（已开启自动截图）。取景范围最小 X 坐标（闭区间，截完自动复原镜头）。" },
+                            end_x = new { type = "integer", description = "必填（已开启自动截图）。取景范围最大 X 坐标（含）。" },
+                            pos_y = new { type = "integer", description = "必填（已开启自动截图）。取景范围最小 Y 坐标（闭区间）。" },
+                            end_y = new { type = "integer", description = "必填（已开启自动截图）。取景范围最大 Y 坐标（含）。" }
+                        },
+                        required = new[] { "ticks", "pos_x", "end_x", "pos_y", "end_y" }
+                    });
+                }
+
+                return JsonSerializer.SerializeToElement(new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        ticks = ticksProp,
+                        speed = speedProp,
+                        interrupt_level = interruptProp,
+                        observe = observeProp
+                    },
+                    required = new[] { "ticks" }
+                });
+            }
+        }
 
         private sealed class PendingAdvance
         {
@@ -289,7 +337,7 @@ namespace RimWorldMCP.Tools
             catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 收集战斗日志失败: {ex.Message}"); return ""; }
         }
 
-        private static string BuildGameStatus(HashSet<string> include)
+        private static string BuildGameStatus(HashSet<string> observe)
         {
             var map = Find.CurrentMap;
             var sb = new StringBuilder();
@@ -329,47 +377,47 @@ namespace RimWorldMCP.Tools
 
             GameContextProvider.AppendEnemySummary(sb, map, omitWhenEmpty: true);
 
-            if (include.Count == 0)
+            if (observe.Count == 0)
                 return sb.ToString().TrimEnd();
 
-            if (include.Contains("mood"))
+            if (observe.Contains("mood"))
             {
                 try { MoodDiagnosticsHelper.AppendCompactMoodSection(sb, map, colonists); }
                 catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 mood 状态失败: {ex.Message}"); }
             }
 
-            if (include.Contains("resources"))
+            if (observe.Contains("resources"))
             {
                 try { GameContextProvider.AppendCompactResources(sb, map, colonists); }
                 catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 resources 状态失败: {ex.Message}"); }
             }
 
             // raid 推演本身已包含有效财富与袭击点数拆解，同时指定 threat+raid 时不重复打印
-            if (include.Contains("threat") && !include.Contains("raid"))
+            if (observe.Contains("threat") && !observe.Contains("raid"))
             {
                 try { RaidThreatEstimator.AppendContextLines(sb, map); }
                 catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 threat 状态失败: {ex.Message}"); }
             }
 
-            if (include.Contains("alerts"))
+            if (observe.Contains("alerts"))
             {
                 try { GameContextProvider.AppendCompactAlerts(sb); }
                 catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 alerts 状态失败: {ex.Message}"); }
             }
 
-            if (include.Contains("construction"))
+            if (observe.Contains("construction"))
             {
                 try { Tool_ListConstruction.AppendCompactSummary(sb, map); }
                 catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 construction 状态失败: {ex.Message}"); }
             }
 
-            if (include.Contains("colonists"))
+            if (observe.Contains("colonists"))
             {
                 try { AppendCompactColonists(sb, colonists); }
                 catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 colonists 状态失败: {ex.Message}"); }
             }
 
-            if (include.Contains("raid"))
+            if (observe.Contains("raid"))
             {
                 try { RaidThreatEstimator.AppendDefenseRaidReport(sb, map); }
                 catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 raid 状态失败: {ex.Message}"); }
@@ -459,9 +507,14 @@ namespace RimWorldMCP.Tools
                 }
             }
 
-            var screenshotRequest = ScreenshotRequest.ParseRange(args, out var rangeError);
-            if (screenshotRequest == null)
-                return ToolResult.Error(rangeError!);
+            bool autoScreenshot = IsAutoScreenshotEnabled;
+            ScreenshotRequest? screenshotRequest = null;
+            if (autoScreenshot)
+            {
+                screenshotRequest = ScreenshotRequest.ParseRange(args, out var rangeError, requireFullRange: true);
+                if (screenshotRequest == null)
+                    return ToolResult.Error(rangeError!);
+            }
 
             if (LongEventHandler.ForcePause)
                 return ToolResult.Error("游戏正在加载中，主线程暂时不可用，请稍后重试。");
@@ -554,7 +607,8 @@ namespace RimWorldMCP.Tools
                 result.Text = $"## 推进开始前积压的事件（未打断本次推进）\n{backlogEvents}\n\n{result.Text}";
 
             if (!result.IsError
-                && RimWorldMCPMod.Instance?.Settings?.AutoScreenshotOnAdvance == true
+                && screenshotRequest != null
+                && IsAutoScreenshotEnabled
                 && Find.CurrentMap != null)
             {
                 var shot = await Tool_TakeScreenshot.CaptureAsync(screenshotRequest).ConfigureAwait(false);

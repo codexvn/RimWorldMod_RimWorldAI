@@ -108,7 +108,7 @@ namespace RimWorldMCP
             listing.CheckboxLabeled("常驻显示殖民者与敌人路线", ref Settings.ShowPawnPaths,
                 "在地图上常驻绘制自由殖民者（青色=常规，黄色=征召）与可见活跃敌人（红色）的寻路路径、终点圆圈及任务目标连线；截图时同步入图。");
             listing.CheckboxLabeled("advance_tick 结算后自动截图", ref Settings.AutoScreenshotOnAdvance,
-                "开启后，advance_tick 推进结束时默认截图（不传坐标截当前视野，传 pos_x/end_x/pos_y/end_y 截指定范围并复原镜头），同时返回文本状态与图像（Image content）。");
+                "开启后，advance_tick 必填 pos_x/end_x/pos_y/end_y 坐标范围，推进结束会截取该闭区间并复原镜头，同时返回文本与图像（Image content）；关闭后不要求传坐标且不截图（切换后需在 MCP 客户端重新同步工具列表）。");
             listing.CheckboxLabeled("自动跟踪殖民者", ref Settings.AutoTrackColonists,
                 "游戏运行时自动将视角平滑移动到殖民者聚集位置。战斗时约 0.5 秒跟随一次，和平时期约 2 秒检查一次。");
 
