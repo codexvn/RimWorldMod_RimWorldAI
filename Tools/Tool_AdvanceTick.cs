@@ -15,11 +15,11 @@ namespace RimWorldMCP.Tools
 {
     public class Tool_AdvanceTick : ITool, INoMapRequired
     {
-        private static readonly string[] ValidIncludeSections =
+        private static readonly string[] ValidObserveSections =
             { "mood", "resources", "threat", "alerts", "construction", "colonists", "raid" };
 
         public string Name => "advance_tick";
-        public string Description => "受控推进游戏时间（冻结/慢速托管模式下的时间推进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.1/0.2/0.5 为本 Mod 通过补丁实现的慢速倍率）；interrupt_level 为事件中断阈值（info/warning/critical，默认 warning），低于阈值的事件不会中断推进但仍会随返回带出；include 为可选状态枚举数组（默认 [] 仅返回极简时间/人口/敌人底板，按需附加 mood/resources/threat/alerts/construction/colonists/raid）。我方单位受伤、任一此前未逃跑的殖民者新进入逃跑状态，或任一此前不空闲的殖民者变为空闲时也会中断。返回携带已推进时长与剩余 tick、状态摘要、期间事件清单与战斗报告。结束后按当前时间策略恢复。";
+        public string Description => "受控推进游戏时间（冻结/慢速托管模式下的时间推进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.1/0.2/0.5 为本 Mod 通过补丁实现的慢速倍率）；interrupt_level 为事件中断阈值（info/warning/critical，默认 warning），低于阈值的事件不会中断推进但仍会随返回带出；observe 为可选状态枚举数组（默认 [] 仅返回极简时间/人口/敌人底板，按需附加 mood/resources/threat/alerts/construction/colonists/raid）。当 Mod 设置开启「advance_tick 结算后自动截图」时，推进结束会默认截取当前视野（或传 pos_x/end_x 及可选 pos_y/end_y 切到该闭区间取景并在截完复原镜头，叠加坐标网格），同时返回文本与 Image content。我方单位受伤、任一此前未逃跑的殖民者新进入逃跑状态，或任一此前不空闲的殖民者变为空闲时也会中断。结束后按当前时间策略恢复。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -28,12 +28,16 @@ namespace RimWorldMCP.Tools
                 ticks = new { type = "integer", description = "要运行的 tick 数（1~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
                 speed = new { type = "number", description = $"可选，默认 4。取值支持游戏档位序号 1/2/3/4（对应 normal/fast/superfast/ultrafast：{GameSpeedHelper.GearMultipliers}）以及慢速倍率 0.1/0.2/0.5（{GameSpeedHelper.SlowSpeedSummary}）。{GameSpeedHelper.MultiplierVaries}。" },
                 interrupt_level = new { type = "string", @enum = new[] { "info", "warning", "critical" }, description = "可选，默认 warning。触发推进中断的最低事件等级：info（所有信件/消息/警报激活与解除）、warning（仪式失败、高危及以上警报、威胁/负面/死亡等）、critical（仅威胁/死亡/健康/负面/减速/被困及紧急警报）。未达阈值的事件仍会在返回中列出。" },
-                include = new
+                observe = new
                 {
                     type = "array",
-                    items = new { type = "string", @enum = ValidIncludeSections },
+                    items = new { type = "string", @enum = ValidObserveSections },
                     description = "可选，默认 []（仅返回极简时间/人口/敌人底板）。按需指定推进结束后一并返回的状态模块：mood=心情趋势/崩溃风险与减益/期望娱乐缺口，resources=食物/关键建材/电力/研究，threat=有效财富拆解与袭击点数，alerts=活跃警报，construction=未完成蓝图/待料/占位，colonists=逐人紧凑位置/血量/心情/任务，raid=各敌对派系下波量化推演。"
-                }
+                },
+                pos_x = new { type = "integer", description = "自动截图取景范围最小 X 坐标（可选，闭区间）。不传任何坐标时截取当前视野，镜头不动。" },
+                end_x = new { type = "integer", description = "自动截图取景范围最大 X 坐标（含）。必须与 pos_x 同时提供。" },
+                pos_y = new { type = "integer", description = "自动截图取景范围最小 Y 坐标（可选，需与 end_y 同时提供，且必须同时提供 pos_x/end_x；不传则沿用当前视野纵向位置）。" },
+                end_y = new { type = "integer", description = "自动截图取景范围最大 Y 坐标（含，可选）。" }
             },
             required = new[] { "ticks" }
         });
@@ -48,7 +52,7 @@ namespace RimWorldMCP.Tools
             public required HashSet<int> InitialIdleIds { get; init; }
             public required HashSet<int> InitialFleeingIds { get; init; }
             public required EventLevel InterruptLevel { get; init; }
-            public required HashSet<string> IncludeSections { get; init; }
+            public required HashSet<string> ObserveSections { get; init; }
         }
 
         private static PendingAdvance? _active;
@@ -254,7 +258,7 @@ namespace RimWorldMCP.Tools
             else if (!forcePause)
                 tickManager.CurTimeSpeed = active.SavedSpeed;
 
-            string tail = BuildEventReport(active.StartTick) + BuildBattleReport() + "\n\n" + BuildGameStatus(active.IncludeSections);
+            string tail = BuildEventReport(active.StartTick) + BuildBattleReport() + "\n\n" + BuildGameStatus(active.ObserveSections);
             string header = interrupted
                 ? $"advance_tick 已中断（{FormatProgress(active, current, interrupted: true)}）: {interruptReason}。"
                 : $"advance_tick 推进完成（{FormatProgress(active, current, interrupted: false)}）。";
@@ -439,21 +443,25 @@ namespace RimWorldMCP.Tools
                 }
             }
 
-            var includeSections = new HashSet<string>(StringComparer.Ordinal);
-            if (args.Value.TryGetProperty("include", out var jInclude) && jInclude.ValueKind != JsonValueKind.Null)
+            var observeSections = new HashSet<string>(StringComparer.Ordinal);
+            if (args.Value.TryGetProperty("observe", out var jObserve) && jObserve.ValueKind != JsonValueKind.Null)
             {
-                if (jInclude.ValueKind != JsonValueKind.Array)
-                    return ToolResult.Error($"include 必须是字符串数组，可选值: {string.Join(", ", ValidIncludeSections)}");
-                foreach (var elem in jInclude.EnumerateArray())
+                if (jObserve.ValueKind != JsonValueKind.Array)
+                    return ToolResult.Error($"observe 必须是字符串数组，可选值: {string.Join(", ", ValidObserveSections)}");
+                foreach (var elem in jObserve.EnumerateArray())
                 {
                     if (elem.ValueKind != JsonValueKind.String)
-                        return ToolResult.Error($"include 元素必须是字符串，可选值: {string.Join(", ", ValidIncludeSections)}");
+                        return ToolResult.Error($"observe 元素必须是字符串，可选值: {string.Join(", ", ValidObserveSections)}");
                     var key = (elem.GetString() ?? "").Trim().ToLowerInvariant();
-                    if (!ValidIncludeSections.Contains(key))
-                        return ToolResult.Error($"include 包含未知状态项 \"{key}\"，可选值: {string.Join(", ", ValidIncludeSections)}");
-                    includeSections.Add(key);
+                    if (!ValidObserveSections.Contains(key))
+                        return ToolResult.Error($"observe 包含未知状态项 \"{key}\"，可选值: {string.Join(", ", ValidObserveSections)}");
+                    observeSections.Add(key);
                 }
             }
+
+            var screenshotRequest = ScreenshotRequest.ParseRange(args, out var rangeError);
+            if (screenshotRequest == null)
+                return ToolResult.Error(rangeError!);
 
             if (LongEventHandler.ForcePause)
                 return ToolResult.Error("游戏正在加载中，主线程暂时不可用，请稍后重试。");
@@ -534,7 +542,7 @@ namespace RimWorldMCP.Tools
                         InitialIdleIds = idleIds,
                         InitialFleeingIds = fleeingIds,
                         InterruptLevel = interruptLevel,
-                        IncludeSections = includeSections,
+                        ObserveSections = observeSections,
                     };
                 }
                 tm.CurTimeSpeed = slowMultiplier > 0f ? TimeSpeed.Normal : advanceSpeed;
@@ -544,6 +552,25 @@ namespace RimWorldMCP.Tools
             var result = await tcs.Task;
             if (!string.IsNullOrEmpty(backlogEvents))
                 result.Text = $"## 推进开始前积压的事件（未打断本次推进）\n{backlogEvents}\n\n{result.Text}";
+
+            if (!result.IsError
+                && RimWorldMCPMod.Instance?.Settings?.AutoScreenshotOnAdvance == true
+                && Find.CurrentMap != null)
+            {
+                var shot = await Tool_TakeScreenshot.CaptureAsync(screenshotRequest).ConfigureAwait(false);
+                if (!shot.IsError && shot.ImageData is { Length: > 0 })
+                {
+                    result.ImageData = shot.ImageData;
+                    result.ImageMimeType = shot.ImageMimeType;
+                    result.Text = $"{result.Text}\n\n## 截图\n{shot.Text}";
+                }
+                else
+                {
+                    McpLog.Warn($"[AdvanceTick] 结算自动截图失败: {shot.Text}");
+                    result.Text = $"{result.Text}\n\n## 截图\n自动截图失败：{shot.Text}";
+                }
+            }
+
             return result;
         }
         public (int minX, int minZ, int maxX, int maxZ)? GetTargetRange(JsonElement? args) => null;

@@ -214,7 +214,7 @@ namespace RimWorldMCP.Helpers
             sb.AppendLine();
         }
 
-        /// <summary>供 advance_tick(include=["mood"]) 使用的紧凑心情区块：单行概况 + 共性负向 + 风险人员主要减益</summary>
+        /// <summary>供 advance_tick(observe=["mood"]) 使用的紧凑心情区块：单行概况 + 共性负向 + 风险人员主要减益</summary>
         public static void AppendCompactMoodSection(StringBuilder sb, Map? map, IReadOnlyList<Pawn>? colonists)
         {
             if (colonists == null || colonists.Count == 0) return;

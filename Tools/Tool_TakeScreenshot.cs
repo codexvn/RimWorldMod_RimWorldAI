@@ -43,7 +43,11 @@ namespace RimWorldMCP.Tools
         {
             var request = ScreenshotRequest.Parse(args, out var error);
             if (request == null) return ToolResult.Error(error!);
+            return await CaptureAsync(request).ConfigureAwait(false);
+        }
 
+        internal static async Task<ToolResult> CaptureAsync(ScreenshotRequest request)
+        {
             if (!await CaptureGate.WaitAsync(BusyWaitTimeoutMs).ConfigureAwait(false))
                 return ToolResult.Error("另一个截图还没有结束，请稍后重试。");
             try

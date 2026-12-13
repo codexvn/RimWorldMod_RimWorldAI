@@ -44,30 +44,26 @@ namespace RimWorldMCP.Tools
             Grid = grid;
         }
 
+        /// <summary>仅解析坐标范围参数（pos_x/end_x/pos_y/end_y），默认叠加坐标网格。供 advance_tick 自动截图复用。</summary>
+        public static ScreenshotRequest? ParseRange(JsonElement? args, out string? error)
+        {
+            if (!TryParseRange(args, out var range, out error))
+                return null;
+            return new ScreenshotRequest(range, "", grid: true);
+        }
+
         /// <summary>解析参数。返回 null 时 error 说明原因；参数存在但类型或取值不合法时同样报错，不当作没传</summary>
         public static ScreenshotRequest? Parse(JsonElement? args, out string? error)
         {
-            string? failure = null;
-
-            int? ReadInt(string name)
+            if (!TryParseRange(args, out var range, out var failure))
             {
-                if (args == null || !args.Value.TryGetProperty(name, out var value)) return null;
-                if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var result)) return result;
-                failure = $"参数 {name} 必须是整数。";
+                error = failure;
                 return null;
             }
 
-            int? minX = ReadInt("pos_x"), maxX = ReadInt("end_x"), minZ = ReadInt("pos_y"), maxZ = ReadInt("end_y");
-            if (failure == null && minX.HasValue != maxX.HasValue) failure = "pos_x 与 end_x 必须同时提供。";
-            if (failure == null && minZ.HasValue != maxZ.HasValue) failure = "pos_y 与 end_y 必须同时提供。";
-            // 只有纵向范围时取景算不出横向中心，按当前视野截会悄悄丢掉纵向范围，所以直接拒绝
-            if (failure == null && minZ.HasValue && !minX.HasValue) failure = "提供 pos_y/end_y 时必须同时提供 pos_x/end_x。";
-            if (failure == null && minX > maxX) failure = $"pos_x ({minX}) 不能大于 end_x ({maxX})";
-            if (failure == null && minZ > maxZ) failure = $"pos_y ({minZ}) 不能大于 end_y ({maxZ})";
-
             string fileName = "";
             bool grid = true;
-            if (failure == null && args != null)
+            if (args != null)
             {
                 if (args.Value.TryGetProperty("file_name", out var nameValue))
                 {
@@ -84,8 +80,37 @@ namespace RimWorldMCP.Tools
 
             error = failure;
             if (failure != null) return null;
-            return new ScreenshotRequest(minX.HasValue ? new CellRange(minX.Value, maxX!.Value, minZ, maxZ) : null,
-                fileName, grid);
+            return new ScreenshotRequest(range, fileName, grid);
+        }
+
+        private static bool TryParseRange(JsonElement? args, out CellRange? range, out string? error)
+        {
+            string? failure = null;
+
+            int? ReadInt(string name)
+            {
+                if (args == null || !args.Value.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+                if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var result)) return result;
+                failure = $"参数 {name} 必须是整数。";
+                return null;
+            }
+
+            int? minX = ReadInt("pos_x"), maxX = ReadInt("end_x"), minZ = ReadInt("pos_y"), maxZ = ReadInt("end_y");
+            if (failure == null && minX.HasValue != maxX.HasValue) failure = "pos_x 与 end_x 必须同时提供。";
+            if (failure == null && minZ.HasValue != maxZ.HasValue) failure = "pos_y 与 end_y 必须同时提供。";
+            // 只有纵向范围时取景算不出横向中心，按当前视野截会悄悄丢掉纵向范围，所以直接拒绝
+            if (failure == null && minZ.HasValue && !minX.HasValue) failure = "提供 pos_y/end_y 时必须同时提供 pos_x/end_x。";
+            if (failure == null && minX > maxX) failure = $"pos_x ({minX}) 不能大于 end_x ({maxX})";
+            if (failure == null && minZ > maxZ) failure = $"pos_y ({minZ}) 不能大于 end_y ({maxZ})";
+
+            error = failure;
+            if (failure != null)
+            {
+                range = null;
+                return false;
+            }
+            range = minX.HasValue ? new CellRange(minX.Value, maxX!.Value, minZ, maxZ) : null;
+            return true;
         }
     }
 }

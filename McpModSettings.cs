@@ -20,6 +20,7 @@ namespace RimWorldMCP
         public bool AutoTrackColonists = true;
         public bool AutoObserveOverlay = true;
         public bool ShowPawnPaths = true;
+        public bool AutoScreenshotOnAdvance = true;
 
         // AI 等待期的时间策略：不接管 / 暂停 / 慢速（遇高危事件仍暂停）
         public AgentIdlePaceMode IdlePaceMode = AgentIdlePaceMode.Pause;
@@ -49,6 +50,7 @@ namespace RimWorldMCP
             Scribe_Values.Look(ref AutoTrackColonists, "autoTrackColonists", true);
             Scribe_Values.Look(ref AutoObserveOverlay, "autoObserveOverlay", true);
             Scribe_Values.Look(ref ShowPawnPaths, "showPawnPaths", true);
+            Scribe_Values.Look(ref AutoScreenshotOnAdvance, "autoScreenshotOnAdvance", true);
             var idlePaceModeInt = Scribe.mode == LoadSaveMode.LoadingVars ? -1 : (int)IdlePaceMode;
             Scribe_Values.Look(ref idlePaceModeInt, "agentIdlePaceMode", -1);
             if (Scribe.mode == LoadSaveMode.LoadingVars)

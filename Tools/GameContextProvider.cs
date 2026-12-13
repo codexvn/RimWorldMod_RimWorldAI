@@ -316,7 +316,7 @@ namespace RimWorldMCP
             catch (Exception ex) { McpLog.Warn($"[GameContext] 读取紧凑电力/研究失败: {ex.Message}"); }
         }
 
-        /// <summary>供 advance_tick(include=["alerts"]) 使用的单行活跃警报摘要</summary>
+        /// <summary>供 advance_tick(observe=["alerts"]) 使用的单行活跃警报摘要</summary>
         internal static void AppendCompactAlerts(StringBuilder sb)
         {
             try

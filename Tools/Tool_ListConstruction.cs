@@ -302,7 +302,7 @@ namespace RimWorldMCP.Tools
             }
         }
 
-        /// <summary>供 advance_tick(include=["construction"]) 使用的紧凑建造进度、待料与占位摘要</summary>
+        /// <summary>供 advance_tick(observe=["construction"]) 使用的紧凑建造进度、待料与占位摘要</summary>
         internal static void AppendCompactSummary(StringBuilder sb, Map map)
         {
             try
