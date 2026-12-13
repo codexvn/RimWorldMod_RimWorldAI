@@ -46,8 +46,8 @@ namespace RimWorldMCP
             // 调试
             h += 60f;
             // 工具行为
-            h += 84f;
-            h += 34f; // AI 管理模式开关
+            h += 114f;
+            h += 130f; // AI 等待期速度策略（三态 + 慢速倍率）
             // MCP 服务器
             h += 100f;
             // 地图渲染
@@ -86,10 +86,27 @@ namespace RimWorldMCP
                     ? $"\n\n支持自动移动的工具（{cameraTools.Count} 个）：\n" + string.Join(", ", cameraTools)
                     : "");
             listing.CheckboxLabeled("调用工具时自动移动视角", ref Settings.AutoMoveCamera, tooltip);
-            listing.CheckboxLabeled("AI 管理模式（默认冻结游戏）", ref Settings.AgentFreezeGame,
-                "开启后游戏保持暂停，仅 advance_tick 推进时间（推进速度可指定，默认用游戏的「极快」档，即 Debug 档）。玩家手动恢复的速度会被重新暂停；想手动游玩请关闭此项。");
+            listing.Label($"AI 等待期时间策略: {McpModSettings.IdlePaceModeLabels[(int)Settings.IdlePaceMode]}");
+            if (listing.ButtonText("切换时间策略"))
+            {
+                var next = (int)Settings.IdlePaceMode + 1;
+                if (next >= McpModSettings.IdlePaceModeLabels.Length) next = 0;
+                Settings.IdlePaceMode = (AgentIdlePaceMode)next;
+                GamePaceEnforcer.ClearIdlePauseHolds();
+            }
+            listing.Label($"待机慢速倍率: {Settings.IdleSlowSpeed:0.#}x（{Settings.IdleSlowSpeed * 60f:0} TPS）");
+            if (listing.ButtonText("切换慢速倍率"))
+            {
+                var opts = McpModSettings.SlowSpeedOptions;
+                var idx = Array.FindIndex(opts, v => Math.Abs(v - Settings.IdleSlowSpeed) < 0.01f);
+                Settings.IdleSlowSpeed = opts[(idx + 1) % opts.Length];
+            }
+            listing.Label("  暂停: 非 advance_tick 冻结 | 慢速: 思考时慢速流动，遇高危事件自动暂停 | 不接管: 手动游玩");
+            listing.Gap(4f);
             listing.CheckboxLabeled("AI 查询时显示观察覆盖层", ref Settings.AutoObserveOverlay,
                 "AI 调用搜索/网格等查询工具时，在地图上短暂显示彩色半透明标记，指示 AI 正在关注的区域。");
+            listing.CheckboxLabeled("常驻显示殖民者与敌人路线", ref Settings.ShowPawnPaths,
+                "在地图上常驻绘制自由殖民者（青色=常规，黄色=征召）与可见活跃敌人（红色）的寻路路径、终点圆圈及任务目标连线；截图时同步入图。");
             listing.CheckboxLabeled("自动跟踪殖民者", ref Settings.AutoTrackColonists,
                 "游戏运行时自动将视角平滑移动到殖民者聚集位置。战斗时约 0.5 秒跟随一次，和平时期约 2 秒检查一次。");
 

@@ -31,6 +31,7 @@ DLC 工作类型只在对应 DLC 启用时可用：`Childcare`（生物技术）
 - 零部件安全库存按设备数量、故障率和扩建计划估算，不固定为 10
 - 钢铁优先留给电力、温控、生产设备和武器，不大规模用于普通围墙
 - 白银按近期贸易计划保留（约 1000~3000），有明确采购目标时再定向积累
+- 大规模采矿、扩建或招人前，先看 `get_game_context` 的有效财富拆解与 `get_defense_status` 的袭击规模推演，避免物品财富虚胖拉高袭击（详见 `[[wealth-and-raid-scaling]]`）
 
 ## 心情管理
 - 保持平均心情 > 50%
@@ -47,6 +48,7 @@ DLC 工作类型只在对应 DLC 启用时可用：`Childcare`（生物技术）
 6. 殖民地扩展（新房间、更多殖民者）
 
 ## 相关 Skill
+- 财富与袭击规模 → [[wealth-and-raid-scaling]]
 - 建造新房间 → [[base-building]]
 - 装备分配 → [[equipment-optimization]]
 - 资源采集与储藏 → [[resource-logistics]]

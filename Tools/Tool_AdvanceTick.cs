@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -15,20 +16,32 @@ namespace RimWorldMCP.Tools
     public class Tool_AdvanceTick : ITool, INoMapRequired
     {
         public string Name => "advance_tick";
-        public string Description => "受控推进游戏时间（冻结模式下的唯一时间前进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.5 是本 Mod 自己的半速，不是游戏档位）。推进期间出现任何 Info 级及以上的事件（信件、消息、警报激活或解除）都会中断；我方单位受伤、殖民者逃跑，或任一此前不空闲的殖民者变为空闲时也会中断。返回携带状态摘要、期间事件清单与战斗报告。结束后恢复推进前的速度与暂停状态。";
+        public string Description => "受控推进游戏时间（冻结/慢速托管模式下的时间推进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.1/0.2/0.5 为本 Mod 通过补丁实现的慢速倍率）；interrupt_level 为事件中断阈值（info/warning/critical，默认 warning），低于阈值的事件不会中断推进但仍会随返回带出。我方单位受伤、任一此前未逃跑的殖民者新进入逃跑状态，或任一此前不空闲的殖民者变为空闲时也会中断。返回携带已推进时长与剩余 tick、状态摘要（含敌人位置与方位）、期间事件清单与战斗报告。结束后按当前时间策略恢复。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
             properties = new
             {
                 ticks = new { type = "integer", description = "要运行的 tick 数（1~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
-                speed = new { type = "number", description = $"可选，默认 4。取值是游戏的速度档位序号（1/2/3/4 对应 normal/fast/superfast/ultrafast）：{GameSpeedHelper.GearMultipliers}。{GameSpeedHelper.MultiplierVaries}。0.5 是{GameSpeedHelper.HalfSpeedSummary}，适合观察战斗细节。" }
+                speed = new { type = "number", description = $"可选，默认 4。取值支持游戏档位序号 1/2/3/4（对应 normal/fast/superfast/ultrafast：{GameSpeedHelper.GearMultipliers}）以及慢速倍率 0.1/0.2/0.5（{GameSpeedHelper.SlowSpeedSummary}）。{GameSpeedHelper.MultiplierVaries}。" },
+                interrupt_level = new { type = "string", @enum = new[] { "info", "warning", "critical" }, description = "可选，默认 warning。触发推进中断的最低事件等级：info（所有信件/消息/警报激活与解除）、warning（仪式失败、高危及以上警报、威胁/负面/死亡等）、critical（仅威胁/死亡/健康/负面/减速/被困及紧急警报）。未达阈值的事件仍会在返回中列出。" }
             },
             required = new[] { "ticks" }
         });
 
-        // pending: targetTick → (TCS, savedSpeed, initialIdleIds)
-        private static readonly Dictionary<int, (TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> initialIdleIds, int startTick)> _pending = new();
+        private sealed class PendingAdvance
+        {
+            public required int TargetTick { get; init; }
+            public required int StartTick { get; init; }
+            public required long StartTimestamp { get; init; }
+            public required TaskCompletionSource<ToolResult> Tcs { get; init; }
+            public required TimeSpeed SavedSpeed { get; init; }
+            public required HashSet<int> InitialIdleIds { get; init; }
+            public required HashSet<int> InitialFleeingIds { get; init; }
+            public required EventLevel InterruptLevel { get; init; }
+        }
+
+        private static PendingAdvance? _active;
         private static readonly object _lock = new();
 
         /// <summary>当前 advance 的订阅句柄 + 战斗日志缓冲</summary>
@@ -39,31 +52,69 @@ namespace RimWorldMCP.Tools
         /// <summary>是否有等待中的 tick advance（AutoPauseGuard 据此跳过自动暂停）</summary>
         public static bool IsActive
         {
-            get { lock (_lock) return _pending.Count > 0; }
+            get { lock (_lock) return _active != null; }
+        }
+
+        private static bool IsColonistFleeing(Pawn p) =>
+            p.CurJobDef == JobDefOf.Flee ||
+            p.CurJobDef == JobDefOf.FleeAndCower ||
+            p.CurJobDef == JobDefOf.FleeAndCowerShort;
+
+        private static string FormatGameDuration(int ticks)
+        {
+            if (ticks <= 0) return "0 tick";
+            if (ticks >= 2500)
+                return $"约 {ticks / 2500f:0.0} 游戏小时";
+            float minutes = ticks * 60f / 2500f;
+            if (minutes >= 1f)
+                return $"约 {minutes:0.0} 游戏分钟";
+            return $"约 {ticks / 60f:0.1} 游戏秒";
+        }
+
+        private static string FormatProgress(PendingAdvance item, int currentTick, bool interrupted)
+        {
+            int requested = Math.Max(0, item.TargetTick - item.StartTick);
+            int elapsed = Math.Max(0, currentTick - item.StartTick);
+            int remaining = Math.Max(0, requested - elapsed);
+            double wallSec = (Stopwatch.GetTimestamp() - item.StartTimestamp) / (double)Stopwatch.Frequency;
+            if (interrupted)
+            {
+                string dur = elapsed > 0 ? $"，{FormatGameDuration(elapsed)}" : "";
+                return $"已推进 {elapsed} / {requested} tick{dur}，剩余 {remaining} tick，耗时 {wallSec:0.1}s";
+            }
+            return $"已推进 {elapsed} tick（{FormatGameDuration(elapsed)}，耗时 {wallSec:0.1}s）";
+        }
+
+        private static void DisposeCombatSubscription()
+        {
+            _combatSub?.Dispose();
+            _combatSub = null;
+            _combatLogs = null;
         }
 
         /// <summary>取消所有等待中的 advance_tick（中断按钮 / 玩家手动暂停触发）</summary>
         public static void CancelAll()
         {
-            List<(TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds, int startTick)> cancelled;
+            PendingAdvance? cancelled;
             lock (_lock)
             {
-                cancelled = new List<(TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds, int startTick)>(_pending.Values);
-                _pending.Clear();
+                cancelled = _active;
+                _active = null;
             }
-            // Advance 模式下：恢复暂停
+            DisposeCombatSubscription();
+            var tm = Find.TickManager;
+            int current = tm?.TicksGame ?? 0;
+            // Advance 模式下：恢复暂停（手动中断标记为用户暂停，不误报高危暂停）
             if (GamePaceEnforcer.AdvanceTargetTick > 0)
             {
-                GamePaceEnforcer.CompleteAdvance();
+                GamePaceEnforcer.CompleteAdvance(forcePause: true, isUserPause: true);
             }
-            else
+            else if (tm != null && cancelled != null)
             {
-                var tm = Find.TickManager;
-                var restoreSpeed = cancelled.Count > 0 ? cancelled[0].savedSpeed : TimeSpeed.Superfast;
-                if (tm != null) tm.CurTimeSpeed = restoreSpeed;
+                tm.CurTimeSpeed = cancelled.SavedSpeed;
             }
-            foreach (var (tcs, _, _, _) in cancelled)
-                tcs.TrySetResult(ToolResult.Success("advance_tick 已被中断，已恢复原速度。"));
+            cancelled?.Tcs.TrySetResult(ToolResult.Success(
+                $"advance_tick 已被中断（{FormatProgress(cancelled, current, interrupted: true)}），已恢复原速度。"));
         }
 
         /// <summary>每帧主线程调用</summary>
@@ -73,129 +124,131 @@ namespace RimWorldMCP.Tools
             if (tickManager == null) return;
             int current = tickManager.TicksGame;
 
-            List<(int target, TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds, int startTick)>? completed = null;
-            bool interrupted = false;
-            string interruptReason = "";
-            TimeSpeed? savedSpeed = null;
+            PendingAdvance? active;
+            lock (_lock)
+            {
+                active = _active;
+                if (active == null) return;
+            }
 
             bool highDanger = NotificationBus.HighDangerPending;
-            if (highDanger) NotificationBus.HighDangerPending = false;
-            // 推进期间出现 Info 级及以上事件即停止，没有可配置的停止阈值（事件明细随返回带出，由 AI 评估处理）
-            bool eventStop = highDanger || NotificationBus.PeekMaxLevel() >= EventLevel.Info;
+            string? highDangerReason = highDanger ? NotificationBus.LastHighDangerReason : null;
+            if (highDanger)
+            {
+                NotificationBus.HighDangerPending = false;
+                NotificationBus.LastHighDangerReason = null;
+            }
+            var maxEventLevel = NotificationBus.PeekMaxLevel();
+            bool hasCriticalEvent = highDanger || maxEventLevel >= EventLevel.Critical;
+            bool eventStop = highDanger || maxEventLevel >= active.InterruptLevel;
 
             // 殖民者受到攻击（Hook_Combat PostApplyDamage 置 HighDangerPending，已被 highDanger 覆盖）
-            // 或殖民者进入逃跑/恐慌状态 → 停止推进
-            bool colonistsFleeing = false;
+            // 或此前未逃跑的殖民者新进入逃跑/恐慌状态 → 停止推进（推进前已在逃跑的不重复秒断）
+            Pawn? newlyFleeing = null;
             if (!eventStop && !tickManager.Paused)
             {
                 var map = Find.CurrentMap;
                 if (map != null && map.IsPlayerHome)
                 {
-                    colonistsFleeing = map.mapPawns.FreeColonistsSpawned.Any(p =>
-                        p.CurJobDef == JobDefOf.Flee ||
-                        p.CurJobDef == JobDefOf.FleeAndCower ||
-                        p.CurJobDef == JobDefOf.FleeAndCowerShort);
+                    newlyFleeing = map.mapPawns.FreeColonistsSpawned
+                        .FirstOrDefault(p => IsColonistFleeing(p) && !active.InitialFleeingIds.Contains(p.thingIDNumber));
                 }
             }
+            bool colonistsFleeing = newlyFleeing != null;
 
-            bool colonistsIdle = false;
-            if (!highDanger && !eventStop && !colonistsFleeing && !tickManager.Paused)
+            bool reachedTarget = current >= active.TargetTick || GamePaceEnforcer.IsAdvanceComplete(current);
+
+            Pawn? newlyIdle = null;
+            if (!highDanger && !eventStop && !colonistsFleeing && !reachedTarget && !tickManager.Paused)
             {
                 var map = Find.CurrentMap;
                 if (map != null && map.IsPlayerHome)
                 {
-                    var seenIds = new HashSet<int>();
-                    foreach (var kv in _pending)
-                        seenIds.UnionWith(kv.Value.initialIdleIds);
-                    colonistsIdle = map.mapPawns.FreeColonistsSpawned
-                        .Any(p => p.mindState.IsIdle && !p.IsQuestLodger() && !p.Drafted
-                            && !seenIds.Contains(p.thingIDNumber));
+                    newlyIdle = map.mapPawns.FreeColonistsSpawned
+                        .FirstOrDefault(p => p.mindState.IsIdle && !p.IsQuestLodger() && !p.Drafted
+                            && !active.InitialIdleIds.Contains(p.thingIDNumber));
                 }
             }
+            bool colonistsIdle = newlyIdle != null;
 
-            if (GamePaceEnforcer.IsAdvanceComplete(current))
+            bool interrupted = false;
+            bool isUserPause = false;
+            bool forcePause = false;
+            string interruptReason = "";
+
+            if (tickManager.Paused)
             {
-                lock (_lock)
+                interrupted = true;
+                forcePause = true;
+                isUserPause = true;
+                if (tickManager.ForcePaused)
                 {
-                    if (_pending.Count > 0)
-                    {
-                        completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();
-                        if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
-                        _pending.Clear();
-                    }
+                    var reasons = GameContextProvider.BuildForcePauseReasons();
+                    interruptReason = reasons.Length > 0 ? $"游戏被强制暂停（{reasons}）" : "游戏被强制暂停";
                 }
-                if (completed != null)
+                else
                 {
-                    GamePaceEnforcer.CompleteAdvance();
-                    foreach (var (_, tcs, _, _, _) in completed)
-                        tcs.TrySetResult(ToolResult.Success("\n\nadvance_tick 推进完成。" + BuildEventReport(completed[0].startTick) + BuildBattleReport() + "\n\n" + BuildGameStatus()));
+                    interruptReason = "玩家手动暂停";
                 }
+            }
+            else if (hasCriticalEvent || colonistsFleeing)
+            {
+                // 高危事件或新逃跑优先于到达目标 tick，防止最后一帧同帧漏掉强制暂停
+                interrupted = true;
+                forcePause = true;
+                if (hasCriticalEvent)
+                {
+                    var brief = NotificationBus.PeekBriefSummary(3, EventLevel.Critical);
+                    if (!string.IsNullOrEmpty(brief))
+                        interruptReason = $"事件触发 — {brief}";
+                    else if (!string.IsNullOrEmpty(highDangerReason))
+                        interruptReason = $"事件触发 — {highDangerReason}";
+                    else
+                        interruptReason = "事件触发 — 高危事件";
+                }
+                else
+                {
+                    interruptReason = $"殖民者逃跑中 ({newlyFleeing!.LabelShort})";
+                }
+            }
+            else if (reachedTarget)
+            {
+                interrupted = false;
+            }
+            else if (eventStop || colonistsIdle)
+            {
+                interrupted = true;
+                if (eventStop)
+                {
+                    var brief = NotificationBus.PeekBriefSummary(3, active.InterruptLevel);
+                    interruptReason = string.IsNullOrEmpty(brief) ? "事件触发" : $"事件触发 — {brief}";
+                }
+                else
+                {
+                    interruptReason = $"殖民者出现空闲 ({newlyIdle!.LabelShort})";
+                }
+            }
+            else
+            {
                 return;
             }
 
             lock (_lock)
             {
-                if (_pending.Count == 0) return;
-
-                if (tickManager.Paused)
-                {
-                    interrupted = true;
-                    interruptReason = "玩家手动暂停";
-                    completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();
-                    if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
-                    _pending.Clear();
-                }
-                else if (eventStop || colonistsFleeing || colonistsIdle)
-                {
-                    interrupted = true;
-                    interruptReason = eventStop ? $"事件触发 — {Harmony.NotificationBus.PeekBriefSummary()}"
-                        : colonistsFleeing ? "殖民者逃跑中"
-                        : "殖民者出现空闲";
-                    completed = _pending.Select(kv => (kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick)).ToList();
-                    if (completed.Count > 0) savedSpeed = completed[0].savedSpeed;
-                    _pending.Clear();
-                }
-                else
-                {
-                    var reached = new List<(int target, TaskCompletionSource<ToolResult> tcs, TimeSpeed savedSpeed, HashSet<int> idleIds, int startTick)>();
-                    foreach (var kv in _pending)
-                        if (current >= kv.Key)
-                            reached.Add((kv.Key, kv.Value.tcs, kv.Value.savedSpeed, kv.Value.initialIdleIds, kv.Value.startTick));
-                    foreach (var r in reached) _pending.Remove(r.target);
-                    if (reached.Count > 0)
-                    {
-                        completed = reached;
-                        savedSpeed = reached[0].savedSpeed;
-                    }
-                }
+                if (!ReferenceEquals(_active, active)) return;
+                _active = null;
             }
 
-            if (completed == null) return;
+            if (GamePaceEnforcer.AdvanceTargetTick > 0)
+                GamePaceEnforcer.CompleteAdvance(forcePause, isUserPause);
+            else if (!forcePause)
+                tickManager.CurTimeSpeed = active.SavedSpeed;
 
-            if (interrupted)
-            {
-                if (GamePaceEnforcer.AdvanceTargetTick > 0)
-                    GamePaceEnforcer.CompleteAdvance();
-                else if (savedSpeed.HasValue)
-                {
-                    var tm = Find.TickManager;
-                    if (tm != null) tm.CurTimeSpeed = savedSpeed.Value;
-                }
-                foreach (var (_, tcs, _, _, _) in completed)
-                    tcs.TrySetResult(ToolResult.Success($"advance_tick 已中断: {interruptReason}。" + BuildEventReport(completed[0].startTick) + BuildBattleReport() + "\n\n" + BuildGameStatus()));
-            }
-            else
-            {
-                if (GamePaceEnforcer.AdvanceTargetTick > 0)
-                    GamePaceEnforcer.CompleteAdvance();
-                else if (savedSpeed.HasValue)
-                {
-                    var tm = Find.TickManager;
-                    if (tm != null) tm.CurTimeSpeed = savedSpeed.Value;
-                }
-                foreach (var (_, tcs, _, _, _) in completed)
-                    tcs.TrySetResult(ToolResult.Success("\n\nadvance_tick 推进完成。" + BuildEventReport(completed[0].startTick) + BuildBattleReport() + "\n\n" + BuildGameStatus()));
-            }
+            string tail = BuildEventReport(active.StartTick) + BuildBattleReport() + "\n\n" + BuildGameStatus();
+            string header = interrupted
+                ? $"advance_tick 已中断（{FormatProgress(active, current, interrupted: true)}）: {interruptReason}。"
+                : $"advance_tick 推进完成（{FormatProgress(active, current, interrupted: false)}）。";
+            active.Tcs.TrySetResult(ToolResult.Success(header + tail));
         }
 
         /// <summary>格式化推进区间内发生的游戏事件（Letter/Message/Alert），随 advance_tick 返回</summary>
@@ -233,8 +286,7 @@ namespace RimWorldMCP.Tools
             var colonists = PawnsFinder.AllMaps_FreeColonistsSpawned;
             sb.AppendLine($"- 殖民者: {colonists.Count} 人");
 
-            int enemies = map.mapPawns.AllPawnsSpawned.Count(p => p.HostileTo(Faction.OfPlayer) && !p.Fogged());
-            if (enemies > 0) sb.AppendLine($"- 敌人: {enemies}");
+            GameContextProvider.AppendEnemySummary(sb, map, omitWhenEmpty: true);
 
             int idle = 0, sleeping = 0;
             foreach (var c in colonists)
@@ -257,18 +309,41 @@ namespace RimWorldMCP.Tools
             if (ticks <= 0) return ToolResult.Error("ticks 必须 > 0");
             if (ticks > 60000) return ToolResult.Error("ticks 过大，单次最多 60000 tick（24 游戏小时）");
 
-            // 推进速度：默认第 4 档 Ultrafast（配合解除速度上限的 mod）；0.5 = 本 Mod 的半速交替（观察用）
+            // 推进速度：默认第 4 档 Ultrafast；0.1/0.2/0.5 为本 Mod 的慢速倍率
             float speedVal = 4f;
             if (args.Value.TryGetProperty("speed", out var jSpeed) && jSpeed.ValueKind != JsonValueKind.Null)
             {
                 // speed 传了就必须是数字：字符串等非法取值若被忽略，调用方会以为已经按指定的档位推进
                 if (jSpeed.ValueKind != JsonValueKind.Number || !jSpeed.TryGetSingle(out speedVal))
-                    return ToolResult.Error("speed 必须是数字: 0.5, 1, 2, 3, 4（档位序号，默认 4 = Ultrafast；0.5 为半速）");
+                    return ToolResult.Error("speed 必须是数字: 0.1, 0.2, 0.5, 1, 2, 3, 4（默认 4 = Ultrafast）");
             }
-            bool halfSpeed = speedVal == 0.5f;
-            if (!halfSpeed && (speedVal < 1f || speedVal > 4f || speedVal != (int)speedVal))
-                return ToolResult.Error("speed 可选值: 0.5, 1, 2, 3, 4（档位序号，默认 4 = Ultrafast；0.5 为半速）");
-            var advanceSpeed = halfSpeed ? TimeSpeed.Normal : (TimeSpeed)(int)speedVal;
+            float slowMultiplier = 0f;
+            foreach (var opt in McpModSettings.SlowSpeedOptions)
+            {
+                if (Math.Abs(speedVal - opt) < 0.001f)
+                {
+                    slowMultiplier = opt;
+                    break;
+                }
+            }
+            if (slowMultiplier == 0f && (speedVal < 1f || speedVal > 4f || speedVal != (int)speedVal))
+                return ToolResult.Error("speed 可选值: 0.1, 0.2, 0.5, 1, 2, 3, 4（默认 4 = Ultrafast）");
+            var advanceSpeed = slowMultiplier > 0f ? TimeSpeed.Normal : (TimeSpeed)(int)speedVal;
+
+            var interruptLevel = EventLevel.Warning;
+            if (args.Value.TryGetProperty("interrupt_level", out var jLevel) && jLevel.ValueKind != JsonValueKind.Null)
+            {
+                if (jLevel.ValueKind != JsonValueKind.String)
+                    return ToolResult.Error("interrupt_level 必须是字符串: info, warning, critical（默认 warning）");
+                switch (jLevel.GetString()?.Trim().ToLowerInvariant())
+                {
+                    case "info": interruptLevel = EventLevel.Info; break;
+                    case "warning": interruptLevel = EventLevel.Warning; break;
+                    case "critical": interruptLevel = EventLevel.Critical; break;
+                    default:
+                        return ToolResult.Error("interrupt_level 可选值: info, warning, critical（默认 warning）");
+                }
+            }
 
             if (LongEventHandler.ForcePause)
                 return ToolResult.Error("游戏正在加载中，主线程暂时不可用，请稍后重试。");
@@ -287,6 +362,23 @@ namespace RimWorldMCP.Tools
                     return null!;
                 }
 
+                if (tm.ForcePaused)
+                {
+                    var reasons = GameContextProvider.BuildForcePauseReasons();
+                    tcs.TrySetResult(ToolResult.Error(
+                        $"游戏当前被强制暂停{(reasons.Length > 0 ? $"（{reasons}）" : "")}，无法推进时间。请先处理对应窗口或事件。"));
+                    return null!;
+                }
+
+                lock (_lock)
+                {
+                    if (_active != null)
+                    {
+                        tcs.TrySetResult(ToolResult.Error("已有正在进行中的 advance_tick，请等待其完成或先中断后再试。"));
+                        return null!;
+                    }
+                }
+
                 int target = tm.TicksGame + ticks;
                 int startTick = tm.TicksGame;
                 var savedSpeed = tm.CurTimeSpeed;
@@ -297,27 +389,44 @@ namespace RimWorldMCP.Tools
                 backlogEvents = Harmony.NotificationBus.DrainBacklog();
 
                 var idleIds = new HashSet<int>();
+                var fleeingIds = new HashSet<int>();
                 var currentMap = Find.CurrentMap;
                 if (currentMap != null)
                 {
                     foreach (var p in currentMap.mapPawns.FreeColonistsSpawned)
+                    {
                         if (p.mindState.IsIdle && !p.IsQuestLodger() && !p.Drafted)
                             idleIds.Add(p.thingIDNumber);
+                        if (IsColonistFleeing(p))
+                            fleeingIds.Add(p.thingIDNumber);
+                    }
                 }
 
-                // Plan/Act 强制暂停模式 → 走 Advance 受控通道
-                // 如果游戏被暂停（Plan/Act 模式），走 Advance 受控通道
-                if (tm.Paused)
+                // 托管模式（暂停/慢速）、手动慢速或当前处于暂停时，统一走 Advance 受控通道
+                if (tm.Paused || GamePaceEnforcer.CurrentIdleMode != AgentIdlePaceMode.Off || GamePaceEnforcer.ManualSlowSpeed > 0f || slowMultiplier > 0f)
                 {
-                    GamePaceEnforcer.StartAdvance(target, savedSpeed, advanceSpeed, halfSpeed);
-                    tm.TogglePaused();
+                    GamePaceEnforcer.StartAdvance(target, savedSpeed, advanceSpeed, slowMultiplier);
                 }
 
                 // 订阅战斗日志
+                DisposeCombatSubscription();
                 _combatLogs = new List<CombatSummary>();
                 _combatSub = BattleLogCollector.Subscribe(s => _combatLogs?.Add(s));
-                lock (_lock) { _pending[target] = (tcs, savedSpeed, idleIds, startTick); }
-                tm.CurTimeSpeed = halfSpeed ? TimeSpeed.Normal : advanceSpeed;
+                lock (_lock)
+                {
+                    _active = new PendingAdvance
+                    {
+                        TargetTick = target,
+                        StartTick = startTick,
+                        StartTimestamp = Stopwatch.GetTimestamp(),
+                        Tcs = tcs,
+                        SavedSpeed = savedSpeed,
+                        InitialIdleIds = idleIds,
+                        InitialFleeingIds = fleeingIds,
+                        InterruptLevel = interruptLevel,
+                    };
+                }
+                tm.CurTimeSpeed = slowMultiplier > 0f ? TimeSpeed.Normal : advanceSpeed;
                 return null!;
             });
 

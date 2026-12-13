@@ -15,8 +15,8 @@ namespace RimWorldMCP
         {
             var tm = Find.TickManager;
             if (tm == null) return "游戏速度未知";
-            // 半速自己的暂停相不算暂停：按真实状态写会让这一行在两种状态之间来回变
-            if (GamePaceEnforcer.IsHalfSpeedRunning) return "游戏运行中（半速）";
+            if (GamePaceEnforcer.IsSlowSpeedRunning)
+                return $"游戏运行中（{GameSpeedHelper.FormatMultiplier(GamePaceEnforcer.ActiveSlowMultiplier)} 倍慢速）";
             if (!tm.Paused) return "游戏运行中";
 
             var sb = new StringBuilder();
@@ -26,11 +26,14 @@ namespace RimWorldMCP
                 var reasons = BuildForcePauseReasons();
                 sb.Append(reasons.Length > 0 ? $"（强制暂停: {reasons}）" : "（强制暂停）");
             }
+            else if (GamePaceEnforcer.IsCriticalPauseHold)
+            {
+                sb.Append("（高危事件自动暂停）");
+            }
             else sb.Append("（手动暂停）");
 
-            // 半速模式开着而游戏被强制暂停或玩家手动暂停时，如实写暂停，并说明半速还在、解除后会继续
-            if (GamePaceEnforcer.HalfSpeedMode)
-                sb.Append($"；{GameSpeedHelper.HalfSpeedOnHold(tm.ForcePaused)}");
+            if (GamePaceEnforcer.IsSlowSpeedConfigured)
+                sb.Append($"；{GameSpeedHelper.SlowSpeedOnHold(tm.ForcePaused)}");
             return sb.ToString();
         }
 
@@ -142,13 +145,13 @@ namespace RimWorldMCP
             if (map != null)
             {
                 AppendEnemySummary(sb, map);
-                try { sb.AppendLine($"- 殖民地财富: {map.wealthWatcher?.WealthTotal ?? 0f:N0}"); } catch (Exception ex) { McpLog.Warn($"[GameContext] 读取财富失败: {ex.Message}"); }
+                try { RaidThreatEstimator.AppendContextLines(sb, map); }
+                catch (Exception ex) { McpLog.Warn($"[GameContext] 读取财富与袭击点数失败: {ex.Message}"); }
                 try
                 {
                     var st = Find.Storyteller;
                     if (st != null)
                     {
-                        sb.AppendLine($"- 威胁倍率: {Find.StoryWatcher?.watcherAdaptation?.TotalThreatPointsFactor ?? 0f:F2}");
                         sb.AppendLine($"- 难度: {st.difficultyDef?.label ?? "?"} | 叙事者: {st.def?.label ?? "?"}");
                     }
                 }
@@ -230,7 +233,7 @@ namespace RimWorldMCP
         /// 按种类汇总地图上的敌方 pawn，每种给出最近个体的位置、方位与距离。
         /// 方位必须有基准点：取殖民者的平均位置代表殖民地，当前地图没有殖民者时退回地图中心并在输出中注明。
         /// </summary>
-        private static void AppendEnemySummary(StringBuilder sb, Map map)
+        internal static void AppendEnemySummary(StringBuilder sb, Map map, bool omitWhenEmpty = false)
         {
             var colonists = map.mapPawns.FreeColonistsSpawned;
             var origin = new IntVec3(map.Size.x / 2, 0, map.Size.z / 2);
@@ -268,7 +271,8 @@ namespace RimWorldMCP
 
             if (active == 0 && downed == 0)
             {
-                sb.AppendLine("- 地图敌人: 无");
+                if (!omitWhenEmpty)
+                    sb.AppendLine("- 地图敌人: 无");
                 return;
             }
 

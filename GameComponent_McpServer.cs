@@ -58,6 +58,8 @@ namespace RimWorldMCP
             if (tickManager == null)
                 return;
             tickManager.CurTimeSpeed = TimeSpeed.Paused;
+            GamePaceEnforcer.StopSlowSpeed();
+            GamePaceEnforcer.MarkUserPaused();
             McpLog.Info("加载完成：已按请求将游戏置为暂停");
         }
 
@@ -86,6 +88,7 @@ namespace RimWorldMCP
             McpCommandQueue.ProcessDeferredCleanup();
             CameraHelper.AutoTrackColonistsTick();
             AiObservationOverlay.Tick(Find.CurrentMap);
+            PawnPathOverlay.Tick(Find.CurrentMap);
 
             // 每 60 tick (~1s) 推送一次游戏状态到 MCP 客户端
             var currentTick = Find.TickManager?.TicksGame ?? 0;

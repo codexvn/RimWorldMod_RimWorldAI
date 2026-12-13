@@ -18,7 +18,7 @@ tags: ["概念/战斗/战术", "概念/战斗/征召", "物品/装备/武器", "
 
 1. 收到袭击 → 游戏默认冻结（AI 管理模式），直接观察部署，用 advance_tick(speed=1) 小步推进
 2. `find_enemies(show_movement=true)` — 敌情+移动方向+ETA
-3. `get_colonists` + `get_defense_status` — 评估己方战力
+3. `get_colonists` + `get_defense_status` — 评估己方真实头/躯干护甲、武器与当前袭击规模推演（平时备战也可传入 `sim_points` 预估后续敌军，详见 `[[wealth-and-raid-scaling]]`）
 4. 装备分配：`equip_pawn(equipments=[...])` + `force_dress(equipments=[...])`
 5. 征召战斗人员：`draft_pawn(drafted=true, colonist_ids=[...])`
 6. `defend_position(action="list")` — 检查预设防御位

@@ -42,7 +42,9 @@ namespace RimWorldMCP.Tools
                     var typeName = let.def.label ?? let.def.defName;
                     var label = let.Label;
                     var canDismiss = let.CanDismissWithRightClick;
-                    sb.AppendLine($"[{i}] ID={let.ID} | {typeName} | {label}{(canDismiss ? "" : " (不可关闭)")}");
+                    var loc = Harmony.NotificationBus.FormatLookTargets(let.lookTargets);
+                    var locSuffix = string.IsNullOrEmpty(loc) ? "" : $" @ {loc}";
+                    sb.AppendLine($"[{i}] ID={let.ID} | {typeName} | {label}{locSuffix}{(canDismiss ? "" : " (不可关闭)")}");
                     if (let is ChoiceLetter cl && !cl.Text.NullOrEmpty() && cl.Text != label)
                     {
                         var text = cl.Text;

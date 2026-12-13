@@ -46,12 +46,31 @@ namespace RimWorldMCP.Harmony
                     Text = text,
                     DangerLabel = ClassifyLetter(let.def),
                     Tick = Find.TickManager?.TicksGame ?? 0,
-                    Id = let.ID
+                    Id = let.ID,
+                    Location = NotificationBus.FormatLookTargets(let.lookTargets)
                 });
             }
         }
 
         // ========== Message 拦截 ==========
+
+        /// <summary>Alert_Critical.AlertActiveUpdate 期间记录当前警报类型名，用于识别原版派生的 MessageCriticalAlert</summary>
+        private static string? _activeCriticalAlertKey;
+
+        [HarmonyPatch(typeof(Alert_Critical), nameof(Alert_Critical.AlertActiveUpdate))]
+        public static class Patch_AlertCritical_AlertActiveUpdate
+        {
+            static void Prefix(Alert_Critical __instance)
+            {
+                _activeCriticalAlertKey = __instance?.GetType().Name;
+            }
+
+            static Exception? Finalizer(Exception? __exception)
+            {
+                _activeCriticalAlertKey = null;
+                return __exception;
+            }
+        }
 
         [HarmonyPatch(typeof(Messages), nameof(Messages.Message),
             typeof(Message), typeof(bool))]
@@ -80,7 +99,9 @@ namespace RimWorldMCP.Harmony
                         Type = NotificationType.Message,
                         Text = text,
                         DangerLabel = ClassifyMessage(msg.def),
-                        Tick = Find.TickManager?.TicksGame ?? 0
+                        Tick = Find.TickManager?.TicksGame ?? 0,
+                        Location = NotificationBus.FormatLookTargets(msg.lookTargets),
+                        AlertKey = _activeCriticalAlertKey
                     });
                 }
                 catch (Exception ex)
@@ -142,7 +163,8 @@ namespace RimWorldMCP.Harmony
                     Label = alert.Label,
                     Priority = (int)alert.Priority,
                     Culprits = culprits,
-                    Tick = Find.TickManager?.TicksGame ?? 0
+                    Tick = Find.TickManager?.TicksGame ?? 0,
+                    AlertKey = key
                 });
             }
 

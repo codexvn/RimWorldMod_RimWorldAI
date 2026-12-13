@@ -7,17 +7,37 @@ using System.Threading.Tasks;
 using Verse;
 using RimWorld;
 using RimWorldMCP;
+using RimWorldMCP.Helpers;
 
 namespace RimWorldMCP.Tools
 {
     public class Tool_GetDefenseStatus : ITool, IReadOnlyTool
     {
         public string Name => "get_defense_status";
-        public string Description => "获取殖民地防御状态报告：所有殖民者的武器装备、护甲覆盖、征召状态和战斗力评估。";
-        public JsonElement InputSchema => JsonSerializer.SerializeToElement(new { type = "object", properties = new { } });
+        public string Description => "获取殖民地防御状态报告：殖民者武器与真实头/躯干护甲、阵地设施，以及基于原生袭击公式的下波敌军量化推演（支持 sim_points 试算假设点数）。";
+        public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
+        {
+            type = "object",
+            properties = new
+            {
+                sim_points = new
+                {
+                    type = "number",
+                    description = "可选：指定假设袭击点数（如 1500）试算对应规模的敌军人数、武器和护甲；不传则按当前真实袭击点数推演。"
+                }
+            }
+        });
 
         public async Task<ToolResult> ExecuteAsync(JsonElement? args)
         {
+            float? simPoints = null;
+            if (args.HasValue && args.Value.TryGetProperty("sim_points", out var jPts) && jPts.ValueKind == JsonValueKind.Number)
+            {
+                float parsed = (float)jPts.GetDouble();
+                if (parsed > 0f)
+                    simPoints = parsed;
+            }
+
             return await McpCommandQueue.DispatchAsync(() =>
             {
                 var map = Find.CurrentMap;
@@ -140,22 +160,22 @@ namespace RimWorldMCP.Tools
                     sb.AppendLine($"| {name} | {shootingSkill} | {meleeSkill} | {weapon} | {armorText} | {draftedText} |");
                 }
 
-                // === 护甲防御力 ===
+                // === 真实护甲防御力（按部位统计穿戴衣物 + 天生护甲） ===
                 sb.AppendLine();
-                sb.AppendLine("### 护甲防御力");
+                sb.AppendLine("### 护甲防御力（最高单层 锐/钝，括号为有效防护层数）");
                 sb.AppendLine();
-                sb.AppendLine("| 殖民者 | 利刃 | 钝击 | 热能 |");
-                sb.AppendLine("|--------|------|------|------|");
+                sb.AppendLine("| 殖民者 | 头部(锐/钝) | 躯干(锐/钝) | 热能 |");
+                sb.AppendLine("|--------|-------------|-------------|------|");
 
                 foreach (var pawn in colonists)
                 {
                     var name = pawn.Name?.ToStringShort ?? pawn.LabelShortCap;
                     try
                     {
-                        float sharp = pawn.GetStatValue(StatDefOf.ArmorRating_Sharp, true, -1);
-                        float blunt = pawn.GetStatValue(StatDefOf.ArmorRating_Blunt, true, -1);
-                        float heat = pawn.GetStatValue(StatDefOf.ArmorRating_Heat, true, -1);
-                        sb.AppendLine($"| {name} | {sharp:P0} | {blunt:P0} | {heat:P0} |");
+                        var (headSharp, headBlunt, headLayers, torsoSharp, torsoBlunt, torsoLayers, maxHeat) = ComputeRealArmor(pawn);
+                        string headText = FormatPartArmor(headSharp, headBlunt, headLayers);
+                        string torsoText = FormatPartArmor(torsoSharp, torsoBlunt, torsoLayers);
+                        sb.AppendLine($"| {name} | {headText} | {torsoText} | {maxHeat:P0} |");
                     }
                     catch (Exception ex)
                     {
@@ -164,17 +184,12 @@ namespace RimWorldMCP.Tools
                     }
                 }
 
-                // === 战斗力评估 ===
+                // === 战斗力统计 ===
                 sb.AppendLine();
-                sb.AppendLine("### 战斗力评估");
+                sb.AppendLine("### 战斗力统计");
                 sb.AppendLine();
-                sb.AppendLine($"- 远程火力: {rangedCount} 人");
-                sb.AppendLine($"- 近战单位: {meleeCount} 人");
-                sb.AppendLine($"- 可配近战: {meleeCapableCount} 人 (格斗者/高近战)");
-                sb.AppendLine($"- 无武器: {unarmedCount} 人");
-                sb.AppendLine($"- 有护甲: {armoredCount} 人");
-                if (combatIncapableCount > 0)
-                    sb.AppendLine($"- 非战斗人员: {combatIncapableCount} 人");
+                sb.AppendLine($"- 远程火力: {rangedCount} 人 | 近战单位: {meleeCount} 人（适配近战 {meleeCapableCount} 人）| 无武器: {unarmedCount} 人 | 穿戴衣物: {armoredCount} 人"
+                    + (combatIncapableCount > 0 ? $" | 非战斗人员: {combatIncapableCount} 人" : ""));
 
                 // === 阵地设施 ===
                 sb.AppendLine();
@@ -207,56 +222,73 @@ namespace RimWorldMCP.Tools
                 var sandbags = map.listerBuildings.AllBuildingsColonistOfDef(ThingDefOf.Sandbags);
                 var totalSandbags = sandbags?.Count ?? 0;
 
-                sb.AppendLine($"- 炮塔: {totalTurrets} 座 (已供电: {poweredTurrets})");
-                sb.AppendLine($"- 迫击炮: {totalMortars} 座");
-                sb.AppendLine($"- 陷阱: {totalTraps} 个");
-                sb.AppendLine($"- 沙袋: {totalSandbags} 格");
+                sb.AppendLine($"- 炮塔: {totalTurrets} 座（已供电 {poweredTurrets}）| 迫击炮: {totalMortars} 座 | 陷阱: {totalTraps} 个 | 沙袋: {totalSandbags} 格");
 
-                // === 防御建议 ===
-                sb.AppendLine();
-                sb.AppendLine("### 防御建议");
-                sb.AppendLine();
-
-                int combatCapableCount = colonists.Count - combatIncapableCount;
-
-                var recommendations = new List<string>();
-
-                if (unarmedCount > 0)
+                // === 袭击规模量化推演（原生引擎公式，纯数据） ===
+                try
                 {
-                    if (meleeCapableCount > 0 && meleeCount == 0)
-                        recommendations.Add($"有 {meleeCapableCount} 名殖民者适合近战（格斗者/高近战技能），请为其配备近战武器用于堵门。");
-                    if (unarmedCount > meleeCapableCount || meleeCapableCount == 0)
-                        recommendations.Add($"有 {unarmedCount} 名殖民者未装备武器，建议配备基础远程武器。");
+                    RaidThreatEstimator.AppendDefenseRaidReport(sb, map, simPoints);
+                }
+                catch (Exception ex)
+                {
+                    McpLog.Warn($"[DefenseStatus] 袭击规模推演失败: {FormatExceptionChain(ex)}");
                 }
 
-                if (meleeCapableCount > 0 && meleeCount > 0 && meleeCount < meleeCapableCount)
-                    recommendations.Add($"还有 {meleeCapableCount - meleeCount} 名近战适配者未装备近战武器，建议配备。");
-
-                if (combatCapableCount > 0 && rangedCount < combatCapableCount * 0.6f)
-                    recommendations.Add("远程火力覆盖不足，建议提升远程战斗人员比例。");
-
-                if (combatCapableCount > 0 && armoredCount < combatCapableCount * 0.5f)
-                    recommendations.Add("多数殖民者缺少护甲防护，建议制作简易头盔和防弹背心。");
-
-                if (totalTurrets == 0)
-                    recommendations.Add("当前无炮塔防御，建议在阵地部署至少2-3座炮塔。");
-
-                if (totalMortars == 0)
-                    recommendations.Add("当前无迫击炮，建议建造至少1座迫击炮用于远程轰击。");
-
-                if (totalTraps == 0)
-                    recommendations.Add("当前无陷阱，建议在关键通道布设陷阱减缓敌人推进。");
-
-                if (recommendations.Count == 0)
-                    sb.AppendLine("防御状态良好，暂无紧急建议。");
-                else
-                {
-                    for (int i = 0; i < recommendations.Count; i++)
-                        sb.AppendLine($"{i + 1}. {recommendations[i]}");
-                }
-
-                return ToolResult.Success(sb.ToString());
+                return ToolResult.Success(sb.ToString().TrimEnd());
             });
+        }
+
+        private static (float headSharp, float headBlunt, int headLayers, float torsoSharp, float torsoBlunt, int torsoLayers, float maxHeat)
+            ComputeRealArmor(Pawn pawn)
+        {
+            float innateSharp = pawn.GetStatValue(StatDefOf.ArmorRating_Sharp, true, -1);
+            float innateBlunt = pawn.GetStatValue(StatDefOf.ArmorRating_Blunt, true, -1);
+            float maxHeat = pawn.GetStatValue(StatDefOf.ArmorRating_Heat, true, -1);
+
+            float headSharp = innateSharp, headBlunt = innateBlunt;
+            float torsoSharp = innateSharp, torsoBlunt = innateBlunt;
+            int headLayers = innateSharp >= 0.1f ? 1 : 0;
+            int torsoLayers = innateSharp >= 0.1f ? 1 : 0;
+
+            var worn = pawn.apparel?.WornApparel;
+            if (worn != null)
+            {
+                for (int i = 0; i < worn.Count; i++)
+                {
+                    var ap = worn[i];
+                    var groups = ap.def?.apparel?.bodyPartGroups;
+                    if (groups == null || groups.Count == 0) continue;
+
+                    float s = ap.GetStatValue(StatDefOf.ArmorRating_Sharp, true, -1);
+                    float bl = ap.GetStatValue(StatDefOf.ArmorRating_Blunt, true, -1);
+                    float h = ap.GetStatValue(StatDefOf.ArmorRating_Heat, true, -1);
+                    if (h > maxHeat) maxHeat = h;
+
+                    bool coversHead = groups.Contains(BodyPartGroupDefOf.FullHead)
+                                      || groups.Contains(BodyPartGroupDefOf.UpperHead);
+                    if (coversHead)
+                    {
+                        if (s > headSharp) headSharp = s;
+                        if (bl > headBlunt) headBlunt = bl;
+                        if (s >= 0.1f) headLayers++;
+                    }
+
+                    if (groups.Contains(BodyPartGroupDefOf.Torso))
+                    {
+                        if (s > torsoSharp) torsoSharp = s;
+                        if (bl > torsoBlunt) torsoBlunt = bl;
+                        if (s >= 0.1f) torsoLayers++;
+                    }
+                }
+            }
+
+            return (headSharp, headBlunt, headLayers, torsoSharp, torsoBlunt, torsoLayers, maxHeat);
+        }
+
+        private static string FormatPartArmor(float sharp, float blunt, int layers)
+        {
+            string baseText = $"{sharp:P0}/{blunt:P0}";
+            return layers >= 2 ? $"{baseText} ({layers}层)" : baseText;
         }
 
         private static string FormatExceptionChain(Exception ex)

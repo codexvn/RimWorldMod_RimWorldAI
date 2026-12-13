@@ -71,6 +71,7 @@ tags: ["物品/装备/武器", "物品/装备/护甲", "物品/装备/衣物", "
 ```
 
 ## 相关 Skill
+- 财富与袭击规模 → [[wealth-and-raid-scaling]]（先查 `get_defense_status` 对照敌军主流穿甲与射程，再决定制造/采购顺序）
 - 制造新装备 → [[equipment-crafting]]
 - 战斗准备 → [[combat-preparation]]
 - 殖民地管理 → [[colony-management]]

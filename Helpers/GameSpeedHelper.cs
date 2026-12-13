@@ -36,9 +36,9 @@ namespace RimWorldMCP.Helpers
         /// <summary>参数说明里共用的一句：提醒模型倍率不是固定值</summary>
         internal static string MultiplierVaries => "倍率随游戏情况变化，运行时的真实倍率用 get_game_speed 查询";
 
-        /// <summary>半速的说明。半速不是游戏档位，是本 Mod 自己用 1 倍速与暂停交替实现的。</summary>
-        internal static string HalfSpeedSummary =>
-            "本 Mod 自己实现的半速，不是游戏档位：1 倍速与暂停按真实时间交替，平均约 0.5 倍";
+        /// <summary>慢速的说明。慢速不是游戏原生档位，是通过 Harmony 补丁将 TickRateMultiplier 设为 0.1/0.2/0.5 实现的。</summary>
+        internal static string SlowSpeedSummary =>
+            "本 Mod 通过 Harmony 补丁实现的慢速（支持 0.1x/0.2x/0.5x，对应 6/12/30 TPS），不是游戏原生档位";
 
         /// <summary>
         /// 档位的名称，形如「第 3 档 superfast（非常快）」。
@@ -60,13 +60,16 @@ namespace RimWorldMCP.Helpers
         /// </summary>
         internal static string DescribeCurrent(TickManager tm)
         {
-            // 半速自己的暂停相不算暂停：按真实档位写会让标签在「已暂停」与「1 倍」之间来回变
-            if (GamePaceEnforcer.IsHalfSpeedRunning)
-                return $"半速（{HalfSpeedSummary}），{DescribeGear(TimeSpeed.Normal)}";
+            if (GamePaceEnforcer.IsSlowSpeedRunning)
+                return $"{FormatMultiplier(GamePaceEnforcer.ActiveSlowMultiplier)} 倍（慢速），{DescribeGear(TimeSpeed.Normal)}";
 
-            // 强制暂停排在半速之前：窗口把游戏锁停时并没有在按半速运行，照半速写会报成「运行中」
-            if (tm.Paused && GamePaceEnforcer.HalfSpeedMode)
-                return $"已暂停（{(tm.ForcePaused ? "被强制暂停" : "手动暂停")}；{HalfSpeedOnHold(tm.ForcePaused)}）";
+            if (tm.Paused && GamePaceEnforcer.IsSlowSpeedConfigured)
+            {
+                string reason = tm.ForcePaused ? "被强制暂停"
+                    : GamePaceEnforcer.IsCriticalPauseHold ? "高危事件自动暂停"
+                    : "手动暂停";
+                return $"已暂停（{reason}；{SlowSpeedOnHold(tm.ForcePaused)}）";
+            }
 
             if (tm.Paused) return "已暂停";
 
@@ -92,10 +95,14 @@ namespace RimWorldMCP.Helpers
         internal static string DescribeMultiplier(TickManager tm) =>
             tm.Paused ? "已暂停" : $"{FormatMultiplier(tm.TickRateMultiplier)} 倍";
 
-        /// <summary>半速模式开着、游戏却被强制暂停或玩家手动暂停时的说明，跟在暂停的说法后面。</summary>
-        internal static string HalfSpeedOnHold(bool forcePaused) => forcePaused
-            ? "半速模式仍然开着，强制暂停解除后会继续按半速运行"
-            : "半速模式仍然开着，解除暂停后会继续按半速运行";
+        /// <summary>慢速模式开着、游戏却被强制暂停或玩家手动暂停时的说明，跟在暂停的说法后面。</summary>
+        internal static string SlowSpeedOnHold(bool forcePaused)
+        {
+            string mult = FormatMultiplier(GamePaceEnforcer.ConfiguredSlowMultiplier);
+            return forcePaused
+                ? $"慢速模式（{mult} 倍）仍然开着，强制暂停解除后会继续按慢速运行"
+                : $"慢速模式（{mult} 倍）仍然开着，解除暂停后会继续按慢速运行";
+        }
 
         internal static string FormatMultiplier(float multiplier) =>
             multiplier.ToString("0.##", CultureInfo.InvariantCulture);

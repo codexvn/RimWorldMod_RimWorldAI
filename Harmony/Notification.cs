@@ -18,6 +18,8 @@ namespace RimWorldMCP.Harmony
         public System.Collections.Generic.List<string>? Culprits { get; set; }
         public int Tick { get; set; }
         public int Id { get; set; }    // Letter ID（仅 Letter 类型有效）
+        public string? Location { get; set; }    // lookTargets 提取的地图坐标摘要
+        public string? AlertKey { get; set; }    // Alert 类型名（AlertStart 或由 Alert_Critical 派生的 Message）
 
         public string PriorityLabel => Priority switch
         {

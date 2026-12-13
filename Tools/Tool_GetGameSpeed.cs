@@ -43,7 +43,7 @@ namespace RimWorldMCP.Tools
             string label = GameSpeedHelper.DescribeCurrent(tm);
 
             // 强制减速时游戏把倍率压到 1 倍，标签里补充剩余时间与原因
-            if (!tm.Paused && !GamePaceEnforcer.IsHalfSpeedActive && tm.slower.ForcedNormalSpeed)
+            if (!tm.Paused && !GamePaceEnforcer.IsSlowSpeedActive && tm.slower.ForcedNormalSpeed)
             {
                 int remaining = LastSlowdownTicksUntil - tm.TicksGame;
                 if (remaining < 0) remaining = 0;
@@ -61,8 +61,7 @@ namespace RimWorldMCP.Tools
             {
                 var tm = Find.TickManager;
                 var speed = GetSpeedLabel();
-                // 半速自己的暂停相不算暂停：照真实状态报告会让模型以为游戏暂停了去解除暂停，而解除暂停会退出半速
-                var paused = !GamePaceEnforcer.IsHalfSpeedRunning && IsPaused();
+                var paused = !GamePaceEnforcer.IsSlowSpeedRunning && IsPaused();
                 var tick = tm?.TicksGame ?? 0;
                 var day = tick / 60000;
 
