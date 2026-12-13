@@ -84,40 +84,50 @@ namespace RimWorldMCP.Tools
                     };
                     if (bleedRate > 0.01f)
                         headerParts.Add($"流血: {bleedRate * 100f:F0}%/天（{PawnHealthHelper.FormatBleedDeathTime(pawn)}）");
-                    if (PawnHealthHelper.TryGetMoveSpeed(pawn, out float curSpeed, out float baseSpeed, out string speedStr))
+                    float moveCur = 0f, moveBase = 0f;
+                    bool hasMoveDeviation = false;
+                    if (PawnHealthHelper.TryGetMoveSpeed(pawn, out moveCur, out moveBase, out string speedStr))
                     {
-                        bool showBase = baseSpeed > 0.01f && Math.Abs(curSpeed - baseSpeed) >= 0.05f;
-                        string baseSuffix = showBase
-                            ? $"（基础 {PlainTextHelper.Strip(StatDefOf.MoveSpeed.ValueToString(baseSpeed))}）"
+                        hasMoveDeviation = moveBase > 0.01f && Math.Abs(moveCur - moveBase) >= 0.05f;
+                        string baseSuffix = hasMoveDeviation
+                            ? $"（基础 {PlainTextHelper.Strip(StatDefOf.MoveSpeed.ValueToString(moveBase))}）"
                             : "";
                         headerParts.Add($"移速: {speedStr}{baseSuffix}");
                     }
                     sb.AppendLine(string.Join(" | ", headerParts));
 
-                    // 动态身体能力面板（涵盖原版与 Mod 新增能力 + 原生归因）
+                    // 动态身体能力面板（涵盖原版与 Mod 新增能力 + 全部非 100% 项的 UI Hover 归因）
                     if (!pawn.Dead)
                     {
                         var caps = PawnHealthHelper.GetApplicableCapacities(pawn);
+                        var impactDetails = new List<string>();
                         if (caps.Count > 0)
                         {
                             var capSummary = new List<string>(caps.Count);
-                            var impactDetails = new List<string>();
                             foreach (var cap in caps)
                             {
                                 var reasons = PawnHealthHelper.EvaluateCapacityWithReasons(pawn, cap, out float level);
                                 string capLabel = PlainTextHelper.Strip(cap.GetLabelFor(pawn));
                                 int pct = Mathf.RoundToInt(level * 100f);
                                 capSummary.Add($"{capLabel} {pct}%");
-                                if ((level < 0.995f || level > 1.005f) && reasons.Count > 0)
+                                if (pct != 100 && reasons.Count > 0)
                                     impactDetails.Add($"  - {capLabel} ({pct}%): {string.Join("；", reasons)}");
                             }
                             sb.AppendLine($"- **身体能力**: {string.Join(" | ", capSummary)}");
-                            if (impactDetails.Count > 0)
-                            {
-                                sb.AppendLine("- **能力影响因素**:");
-                                foreach (var d in impactDetails)
-                                    sb.AppendLine(d);
-                            }
+                        }
+
+                        if (hasMoveDeviation)
+                        {
+                            var moveReasons = PawnHealthHelper.GetStatDeviationReasons(pawn, StatDefOf.MoveSpeed, moveBase, compact: false);
+                            if (moveReasons.Count > 0)
+                                impactDetails.Add($"  - 移速 ({PlainTextHelper.Strip(StatDefOf.MoveSpeed.ValueToString(moveCur))}): {string.Join("；", moveReasons)}");
+                        }
+
+                        if (impactDetails.Count > 0)
+                        {
+                            sb.AppendLine("- **非100%/偏差影响因素**:");
+                            foreach (var d in impactDetails)
+                                sb.AppendLine(d);
                         }
                     }
 

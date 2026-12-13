@@ -129,67 +129,158 @@ namespace RimWorldMCP.Helpers
         }
 
         /// <summary>
-        /// 供 get_colonists 列表使用的紧凑能力与移速异常摘要。
-        /// 全部能力正常且移速未明显偏离基础值时返回空字符串，避免冗余 token。
+        /// 提取属性相对基础值的引擎原生修正说明（等同于游戏内信息卡 Hover/展开项），自动涵盖能力、装备、特性、基因、文化、Hediff 与 Mod StatPart。
+        /// </summary>
+        public static List<string> GetStatDeviationReasons(Pawn pawn, StatDef stat, float baseValue, bool compact = false)
+        {
+            var reasons = new List<string>();
+            try
+            {
+                var req = StatRequest.For(pawn);
+                var sb = new StringBuilder();
+                stat.Worker.GetOffsetsAndFactorsExplanation(req, sb, baseValue);
+                stat.Worker.GetAdditionalOffsetsAndFactorsExplanation(req, stat.toStringNumberSense, sb);
+
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var rawLine in sb.ToString().Split('\n'))
+                {
+                    string line = PlainTextHelper.Strip(rawLine).Trim();
+                    if (string.IsNullOrEmpty(line)) continue;
+                    // 跳过纯分组标题行（如「健康因素」「相关装备」），只保留含具体数值归因的条目
+                    if (line.IndexOf(':') < 0 && line.IndexOf('：') < 0) continue;
+
+                    if (compact)
+                    {
+                        int parenIdx = line.IndexOf(" (");
+                        if (parenIdx > 0)
+                            line = line.Substring(0, parenIdx).TrimEnd();
+                    }
+
+                    // 跳过无实际影响的 x100% 中性行（如 MoveSpeed 仅受护甲影响时原版仍会打印「移动: x100%」）
+                    string core = line;
+                    int pIdx = core.IndexOf(" (");
+                    if (pIdx > 0) core = core.Substring(0, pIdx).TrimEnd();
+                    if (core.EndsWith(": x100%", StringComparison.OrdinalIgnoreCase)
+                        || core.EndsWith(": ×100%", StringComparison.OrdinalIgnoreCase)
+                        || core.EndsWith("：x100%", StringComparison.OrdinalIgnoreCase)
+                        || core.EndsWith("：×100%", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (!string.IsNullOrEmpty(line) && seen.Add(line))
+                        reasons.Add(line);
+                }
+            }
+            catch (Exception ex)
+            {
+                McpLog.Warn($"[PawnHealth] 读取属性 {stat.defName} 修正说明失败: {ex.Message}");
+            }
+            return reasons;
+        }
+
+        /// <summary>
+        /// 收集所有不等于 100% 的身体能力（无论高于还是低于 100%，含原版与 Mod 新增能力）及其 UI Hover 归因。
+        /// 排序：低于 100% 优先（按效率升序），高于 100% 在后（按效率降序）。
+        /// </summary>
+        public static List<(string Label, int Pct, List<string> Reasons)> CollectNonNormalCapacities(Pawn pawn)
+        {
+            var result = new List<(string Label, int Pct, List<string> Reasons)>();
+            if (pawn.Dead || pawn.health?.capacities == null) return result;
+
+            foreach (var cap in GetApplicableCapacities(pawn))
+            {
+                var reasons = EvaluateCapacityWithReasons(pawn, cap, out float level);
+                int pct = Mathf.RoundToInt(level * 100f);
+                if (pct == 100) continue;
+
+                string label = PlainTextHelper.Strip(cap.GetLabelFor(pawn));
+                result.Add((label, pct, reasons));
+            }
+
+            result.Sort((a, b) =>
+            {
+                bool aLow = a.Pct < 100;
+                bool bLow = b.Pct < 100;
+                if (aLow != bLow) return aLow ? -1 : 1;
+                return aLow ? a.Pct.CompareTo(b.Pct) : b.Pct.CompareTo(a.Pct);
+            });
+            return result;
+        }
+
+        /// <summary>
+        /// 供 get_colonists 与 advance_tick(observe=["colonists"]) 使用的紧凑非 100% 能力与属性偏差摘要：
+        /// - 所有不等于 100% 的身体能力（无论高于或低于 100%，含 Mod 能力）+ UI Hover 原生归因；
+        /// - 偏离种族基础值的移速（无论快慢）+ 原生修正归因；
+        /// - 可见 Hediff 带来的其他直接属性修正（如全局工作速度、免疫速度、Mod 属性等）。
+        /// 全部正常时返回空字符串。
         /// </summary>
         public static string BuildCompactImpairmentSummary(Pawn pawn)
         {
             if (pawn.Dead || pawn.health?.capacities == null) return "";
 
-            var parts = new List<string>(2);
+            var parts = new List<string>(3);
+
+            var nonNormalCaps = CollectNonNormalCapacities(pawn);
+            if (nonNormalCaps.Count > 0)
+            {
+                var capTexts = nonNormalCaps.Select(x =>
+                    x.Reasons.Count > 0
+                        ? $"{x.Label}{x.Pct}%({string.Join("; ", x.Reasons)})"
+                        : $"{x.Label}{x.Pct}%");
+                parts.Add($"能力:{string.Join(", ", capTexts)}");
+            }
 
             if (TryGetMoveSpeed(pawn, out float curSpeed, out float baseSpeed, out string speedStr))
             {
-                bool speedDeviated = baseSpeed > 0.01f
-                    && (Math.Abs(curSpeed - baseSpeed) / baseSpeed >= 0.08f || Math.Abs(curSpeed - baseSpeed) >= 0.35f);
-                if (speedDeviated)
+                if (baseSpeed > 0.01f && Math.Abs(curSpeed - baseSpeed) >= 0.05f)
                 {
                     string baseStr = PlainTextHelper.Strip(StatDefOf.MoveSpeed.ValueToString(baseSpeed));
-                    parts.Add($"移速:{speedStr}(基{baseStr})");
+                    var speedReasons = GetStatDeviationReasons(pawn, StatDefOf.MoveSpeed, baseSpeed, compact: true);
+                    string reasonPart = speedReasons.Count > 0 ? $"; {string.Join("; ", speedReasons)}" : "";
+                    parts.Add($"移速:{speedStr}(基{baseStr}{reasonPart})");
                 }
             }
 
-            var abnormalCaps = new List<(string Label, float Level)>();
-            foreach (var cap in GetApplicableCapacities(pawn))
-            {
-                float lvl = pawn.health.capacities.GetLevel(cap);
-                if (lvl < 0.995f || lvl > 1.05f)
-                {
-                    string label = PlainTextHelper.Strip(cap.GetLabelFor(pawn));
-                    abnormalCaps.Add((label, lvl));
-                }
-            }
-
-            if (abnormalCaps.Count > 0)
-            {
-                // 受损项优先排前（从低到高），增强项排后
-                var ordered = abnormalCaps
-                    .OrderBy(x => x.Level >= 1f ? 1 : 0)
-                    .ThenBy(x => x.Level)
-                    .Select(x => $"{x.Label}{Mathf.RoundToInt(x.Level * 100f)}%");
-                parts.Add($"能力:{string.Join(",", ordered)}");
-            }
+            string statMods = BuildCompactHediffStatMods(pawn);
+            if (!string.IsNullOrEmpty(statMods))
+                parts.Add($"属性修正:{statMods}");
 
             return string.Join(" | ", parts);
         }
 
         /// <summary>
-        /// 供 advance_tick(observe=["colonists"]) 使用的极简能力受损标记（仅关键能力明显受损时输出）。
+        /// 供 advance_tick(observe=["colonists"]) 使用的非 100% 能力/移速/Hediff 属性修正标记。
+        /// 与 get_colonists 同口径：所有 != 100% 的能力（无论高于或低于 100%，含 Mod 能力）均附 UI Hover 归因。
         /// </summary>
         public static string BuildAdvanceTickImpairmentTag(Pawn pawn)
         {
-            if (pawn.Dead || pawn.health?.capacities == null) return "";
+            string summary = BuildCompactImpairmentSummary(pawn);
+            return string.IsNullOrEmpty(summary) ? "" : $" [{summary}]";
+        }
 
-            var tags = new List<string>();
-            float moving = pawn.health.capacities.GetLevel(PawnCapacityDefOf.Moving);
-            float manip = pawn.health.capacities.GetLevel(PawnCapacityDefOf.Manipulation);
-            float consc = pawn.health.capacities.GetLevel(PawnCapacityDefOf.Consciousness);
+        /// <summary>汇总可见 Hediff 对非移速属性的直接偏移/倍率修正（兼容原版与 Mod HediffStage）。</summary>
+        private static string BuildCompactHediffStatMods(Pawn pawn)
+        {
+            var hediffs = pawn.health?.hediffSet?.hediffs;
+            if (hediffs == null || hediffs.Count == 0) return "";
 
-            if (consc < 0.85f) tags.Add($"意识{Mathf.RoundToInt(consc * 100f)}%");
-            if (moving < 0.85f) tags.Add($"移动{Mathf.RoundToInt(moving * 100f)}%");
-            if (manip < 0.85f) tags.Add($"操作{Mathf.RoundToInt(manip * 100f)}%");
+            var items = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < hediffs.Count; i++)
+            {
+                var h = hediffs[i];
+                if (!h.Visible) continue;
+                var mods = CollectHediffStatMods(h, pawn, excludeMoveSpeed: true);
+                if (mods.Count == 0) continue;
 
-            return tags.Count > 0 ? $" [{string.Join("/", tags)}]" : "";
+                string hLabel = PlainTextHelper.Strip(h.LabelBaseCap);
+                foreach (var m in mods)
+                {
+                    string entry = $"{m}({hLabel})";
+                    if (seen.Add(entry))
+                        items.Add(entry);
+                }
+            }
+            return string.Join(", ", items);
         }
 
         /// <summary>基于原版多态类型与 HediffDef 元数据分类，完全兼容 Mod 自定义伤势/义体/疾病/基因状态。</summary>
@@ -259,6 +350,10 @@ namespace RimWorldMCP.Helpers
             if (!string.IsNullOrEmpty(capModsStr))
                 sb.Append($" [{capModsStr}]");
 
+            var statMods = CollectHediffStatMods(h, pawn, excludeMoveSpeed: false);
+            if (statMods.Count > 0)
+                sb.Append($" [{string.Join(", ", statMods)}]");
+
             return sb.ToString();
         }
 
@@ -313,6 +408,63 @@ namespace RimWorldMCP.Helpers
                     parts.Add($"{capName}{string.Join("/", effects)}");
             }
             return string.Join(", ", parts);
+        }
+
+        /// <summary>
+        /// 收集 Hediff 当前阶段（含按严重度曲线）对所有属性的直接偏移与倍率修正（原版与 Mod 属性通用）。
+        /// </summary>
+        public static List<string> CollectHediffStatMods(Hediff h, Pawn pawn, bool excludeMoveSpeed)
+        {
+            var result = new List<string>();
+            var stage = h.CurStage;
+            if (stage == null) return result;
+
+            var touched = new HashSet<StatDef>();
+            void CollectFromModifiers(List<StatModifier>? list)
+            {
+                if (list == null) return;
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i]?.stat != null) touched.Add(list[i].stat);
+            }
+            void CollectFromSeverityModifiers(List<StatModifierBySeverity>? list)
+            {
+                if (list == null) return;
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i]?.stat != null) touched.Add(list[i].stat);
+            }
+
+            CollectFromModifiers(stage.statOffsets);
+            CollectFromModifiers(stage.statFactors);
+            CollectFromSeverityModifiers(stage.statOffsetsBySeverity);
+            CollectFromSeverityModifiers(stage.statFactorsBySeverity);
+
+            foreach (var st in touched)
+            {
+                if (excludeMoveSpeed && st == StatDefOf.MoveSpeed) continue;
+                try
+                {
+                    float offset = HediffStatsUtility.GetStatOffsetForSeverity(st, stage, pawn, h.Severity);
+                    float factor = HediffStatsUtility.GetStatFactorForSeverity(st, stage, pawn, h.Severity);
+
+                    var effects = new List<string>(2);
+                    if (Math.Abs(offset) > 0.0001f)
+                        effects.Add(PlainTextHelper.Strip(st.ValueToString(offset, ToStringNumberSense.Offset, finalized: false)));
+                    if (Math.Abs(factor - 1f) > 0.0005f)
+                        effects.Add(PlainTextHelper.Strip(st.ValueToString(factor, ToStringNumberSense.Factor, finalized: false)));
+
+                    if (effects.Count > 0)
+                    {
+                        string stLabel = PlainTextHelper.Strip(st.LabelCap);
+                        result.Add($"{stLabel}{string.Join("/", effects)}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    McpLog.Warn($"[PawnHealth] 读取 Hediff 属性修正失败 ({h.def?.defName}/{st.defName}): {ex.Message}");
+                }
+            }
+
+            return result;
         }
     }
 }

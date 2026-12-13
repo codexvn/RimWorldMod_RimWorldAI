@@ -16,7 +16,7 @@ namespace RimWorldMCP.Tools
     public class Tool_GetColonists : ITool, IReadOnlyTool
     {
         public string Name => "get_colonists";
-        public string Description => "获取所有殖民者的详细信息，包括技能等级、心情、健康状态（含残缺/伤病导致的移速与身体能力异常）、当前装备和工作任务。可按名称过滤。";
+        public string Description => "获取所有殖民者的详细信息，包括技能等级、心情、健康状态（含所有非 100% 身体能力与 UI Hover 归因、偏离基础值的移速及 Hediff 属性修正，无论高于或低于 100%）、当前装备和工作任务。可按名称过滤。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
