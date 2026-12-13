@@ -214,6 +214,71 @@ namespace RimWorldMCP.Helpers
             sb.AppendLine();
         }
 
+        /// <summary>供 advance_tick(include=["mood"]) 使用的紧凑心情区块：单行概况 + 共性负向 + 风险人员主要减益</summary>
+        public static void AppendCompactMoodSection(StringBuilder sb, Map? map, IReadOnlyList<Pawn>? colonists)
+        {
+            if (colonists == null || colonists.Count == 0) return;
+
+            var snaps = new List<PawnMoodSnapshot>(colonists.Count);
+            float moodSum = 0f;
+            int moodCount = 0;
+            float minMood = 1f;
+
+            for (int i = 0; i < colonists.Count; i++)
+            {
+                var p = colonists[i];
+                if (p == null) continue;
+                var s = AnalyzePawn(p, includeDetails: true);
+                snaps.Add(s);
+                if (s.HasMood)
+                {
+                    moodSum += s.CurMood;
+                    moodCount++;
+                    if (s.CurMood < minMood) minMood = s.CurMood;
+                }
+            }
+
+            if (moodCount == 0) return;
+
+            int avgPct = Mathf.RoundToInt(moodSum / moodCount * 100f);
+            var riskSnaps = snaps.Where(s => s.IsAtRisk).OrderBy(s => s.SafetyMargin).ToList();
+
+            sb.Append($"- 心情与期望: 平均 {avgPct}%");
+            if (riskSnaps.Count > 0)
+            {
+                var shown = riskSnaps.Take(MaxContextRiskPawns).Select(FormatContextRiskPawn);
+                string more = riskSnaps.Count > MaxContextRiskPawns ? $" 等{riskSnaps.Count}人" : "";
+                sb.Append($" | 风险({riskSnaps.Count}人): {string.Join(", ", shown)}{more}");
+            }
+            else
+            {
+                sb.Append($"（最低 {Mathf.RoundToInt(minMood * 100f)}%）");
+            }
+
+            if (map != null)
+            {
+                var expInfo = CollectMapExpectation(map);
+                if (expInfo.Expectation != null)
+                {
+                    string expLabel = PlainTextHelper.Strip(expInfo.Expectation.LabelCap);
+                    int deficit = Math.Max(0, expInfo.JoyKindsNeeded - expInfo.JoyKindsOnMapCount);
+                    string deficitNote = deficit > 0 ? $"，缺{deficit}种" : "";
+                    sb.Append($" | 期望: {expLabel}(娱乐种类 {expInfo.JoyKindsOnMapCount}/{expInfo.JoyKindsNeeded}{deficitNote})");
+                }
+            }
+            sb.AppendLine();
+
+            if (snaps.Count >= 2)
+                AppendSharedNegatives(sb, snaps);
+
+            foreach (var r in riskSnaps.Take(MaxContextRiskPawns))
+            {
+                if (r.Negatives.Count == 0) continue;
+                var topNeg = r.Negatives.Take(4).Select(FormatThoughtItem);
+                sb.AppendLine($"  - {r.Name} 减益: {string.Join(", ", topNeg)}");
+            }
+        }
+
         /// <summary>供 Tool_GetColonistNeeds 使用的完整结构化心情与需求报告</summary>
         public static string BuildNeedsReport(Map? map, List<Pawn> pawns, bool isFiltered)
         {

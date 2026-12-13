@@ -302,6 +302,80 @@ namespace RimWorldMCP.Tools
             }
         }
 
+        /// <summary>供 advance_tick(include=["construction"]) 使用的紧凑建造进度、待料与占位摘要</summary>
+        internal static void AppendCompactSummary(StringBuilder sb, Map map)
+        {
+            try
+            {
+                var rows = new List<Row>();
+                foreach (var t in map.listerThings.ThingsInGroup(ThingRequestGroup.Blueprint))
+                {
+                    if (t is Blueprint bp)
+                        rows.Add(Row.FromBlueprint(bp));
+                }
+                foreach (var t in map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingFrame))
+                {
+                    if (t is Frame frame)
+                        rows.Add(Row.FromFrame(frame));
+                }
+
+                if (rows.Count == 0)
+                {
+                    sb.AppendLine("- 建造: 无未完成蓝图/框架");
+                    return;
+                }
+
+                int bpCount = rows.Count(r => r.Status != BuildStatus.Frame);
+                int frCount = rows.Count - bpCount;
+                var topDefs = rows
+                    .GroupBy(r => r.EntityDef)
+                    .OrderByDescending(g => g.Count())
+                    .ThenBy(g => g.Key, StringComparer.Ordinal)
+                    .Take(5)
+                    .Select(g => $"{g.Key}×{g.Count()}");
+                int moreDefs = rows.Select(r => r.EntityDef).Distinct().Count() - 5;
+                string defSummary = string.Join(", ", topDefs) + (moreDefs > 0 ? $" 等" : "");
+                sb.AppendLine($"- 建造: 蓝图 {bpCount} / 框架 {frCount}（{defSummary}）");
+
+                var needs = new Dictionary<ThingDef, int>();
+                foreach (var row in rows)
+                {
+                    foreach (var (def, needed) in row.MaterialNeeds)
+                        needs[def] = needs.GetValueOrDefault(def) + needed;
+                }
+                if (needs.Count > 0)
+                {
+                    var matParts = needs
+                        .OrderByDescending(kv => kv.Value)
+                        .ThenBy(kv => kv.Key.defName, StringComparer.Ordinal)
+                        .Take(6)
+                        .Select(kv =>
+                        {
+                            int stock = map.resourceCounter.GetCount(kv.Key);
+                            string warn = kv.Value > stock ? "⚠" : "";
+                            return $"{kv.Key.label}缺{kv.Value}(库{stock}{warn})";
+                        });
+                    sb.AppendLine($"  - 待料: {string.Join(", ", matParts)}");
+                }
+
+                var blocked = rows.Where(r => r.Blocker != null).ToList();
+                int unverified = rows.Count(r => r.BlockerCheckFailed);
+                if (blocked.Count > 0 || unverified > 0)
+                {
+                    var blockerParts = blocked.Take(3).Select(r => $"({r.X},{r.Z}){r.EntityDef}←{r.Blocker}");
+                    string blockedText = blocked.Count > 0
+                        ? $"{blocked.Count}处（{string.Join(", ", blockerParts)}{(blocked.Count > 3 ? " 等" : "")}）"
+                        : "0处";
+                    string unverifiedText = unverified > 0 ? $"，另有{unverified}处检查失败" : "";
+                    sb.AppendLine($"  - 占位: {blockedText}{unverifiedText}");
+                }
+            }
+            catch (Exception ex)
+            {
+                McpLog.Warn($"[ListConstruction] 紧凑建造摘要失败: {ToolRegistry.FormatExceptionChain(ex)}");
+            }
+        }
+
         private static string StatusLabel(BuildStatus status) => status switch
         {
             BuildStatus.Blueprint => "蓝图",

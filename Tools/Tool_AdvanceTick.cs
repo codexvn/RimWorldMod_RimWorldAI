@@ -15,8 +15,11 @@ namespace RimWorldMCP.Tools
 {
     public class Tool_AdvanceTick : ITool, INoMapRequired
     {
+        private static readonly string[] ValidIncludeSections =
+            { "mood", "resources", "threat", "alerts", "construction", "colonists", "raid" };
+
         public string Name => "advance_tick";
-        public string Description => "受控推进游戏时间（冻结/慢速托管模式下的时间推进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.1/0.2/0.5 为本 Mod 通过补丁实现的慢速倍率）；interrupt_level 为事件中断阈值（info/warning/critical，默认 warning），低于阈值的事件不会中断推进但仍会随返回带出。我方单位受伤、任一此前未逃跑的殖民者新进入逃跑状态，或任一此前不空闲的殖民者变为空闲时也会中断。返回携带已推进时长与剩余 tick、状态摘要（含敌人位置与方位）、期间事件清单与战斗报告。结束后按当前时间策略恢复。";
+        public string Description => "受控推进游戏时间（冻结/慢速托管模式下的时间推进方式）。ticks 为推进量（2500=1小时，上限 60000）；speed 为推进的速度档位（档位 1/2/3/4 对应游戏的 normal/fast/superfast/ultrafast，名义倍率 1/3/6/15 倍，默认 4=Ultrafast；0.1/0.2/0.5 为本 Mod 通过补丁实现的慢速倍率）；interrupt_level 为事件中断阈值（info/warning/critical，默认 warning），低于阈值的事件不会中断推进但仍会随返回带出；include 为可选状态枚举数组（默认 [] 仅返回极简时间/人口/敌人底板，按需附加 mood/resources/threat/alerts/construction/colonists/raid）。我方单位受伤、任一此前未逃跑的殖民者新进入逃跑状态，或任一此前不空闲的殖民者变为空闲时也会中断。返回携带已推进时长与剩余 tick、状态摘要、期间事件清单与战斗报告。结束后按当前时间策略恢复。";
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {
             type = "object",
@@ -24,7 +27,13 @@ namespace RimWorldMCP.Tools
             {
                 ticks = new { type = "integer", description = "要运行的 tick 数（1~60000）。2500 tick = 1 游戏小时。推荐 0.5~4 小时，和平时期用 2~4 小时大步推进。" },
                 speed = new { type = "number", description = $"可选，默认 4。取值支持游戏档位序号 1/2/3/4（对应 normal/fast/superfast/ultrafast：{GameSpeedHelper.GearMultipliers}）以及慢速倍率 0.1/0.2/0.5（{GameSpeedHelper.SlowSpeedSummary}）。{GameSpeedHelper.MultiplierVaries}。" },
-                interrupt_level = new { type = "string", @enum = new[] { "info", "warning", "critical" }, description = "可选，默认 warning。触发推进中断的最低事件等级：info（所有信件/消息/警报激活与解除）、warning（仪式失败、高危及以上警报、威胁/负面/死亡等）、critical（仅威胁/死亡/健康/负面/减速/被困及紧急警报）。未达阈值的事件仍会在返回中列出。" }
+                interrupt_level = new { type = "string", @enum = new[] { "info", "warning", "critical" }, description = "可选，默认 warning。触发推进中断的最低事件等级：info（所有信件/消息/警报激活与解除）、warning（仪式失败、高危及以上警报、威胁/负面/死亡等）、critical（仅威胁/死亡/健康/负面/减速/被困及紧急警报）。未达阈值的事件仍会在返回中列出。" },
+                include = new
+                {
+                    type = "array",
+                    items = new { type = "string", @enum = ValidIncludeSections },
+                    description = "可选，默认 []（仅返回极简时间/人口/敌人底板）。按需指定推进结束后一并返回的状态模块：mood=心情趋势/崩溃风险与减益/期望娱乐缺口，resources=食物/关键建材/电力/研究，threat=有效财富拆解与袭击点数，alerts=活跃警报，construction=未完成蓝图/待料/占位，colonists=逐人紧凑位置/血量/心情/任务，raid=各敌对派系下波量化推演。"
+                }
             },
             required = new[] { "ticks" }
         });
@@ -39,6 +48,7 @@ namespace RimWorldMCP.Tools
             public required HashSet<int> InitialIdleIds { get; init; }
             public required HashSet<int> InitialFleeingIds { get; init; }
             public required EventLevel InterruptLevel { get; init; }
+            public required HashSet<string> IncludeSections { get; init; }
         }
 
         private static PendingAdvance? _active;
@@ -244,7 +254,7 @@ namespace RimWorldMCP.Tools
             else if (!forcePause)
                 tickManager.CurTimeSpeed = active.SavedSpeed;
 
-            string tail = BuildEventReport(active.StartTick) + BuildBattleReport() + "\n\n" + BuildGameStatus();
+            string tail = BuildEventReport(active.StartTick) + BuildBattleReport() + "\n\n" + BuildGameStatus(active.IncludeSections);
             string header = interrupted
                 ? $"advance_tick 已中断（{FormatProgress(active, current, interrupted: true)}）: {interruptReason}。"
                 : $"advance_tick 推进完成（{FormatProgress(active, current, interrupted: false)}）。";
@@ -275,29 +285,113 @@ namespace RimWorldMCP.Tools
             catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 收集战斗日志失败: {ex.Message}"); return ""; }
         }
 
-        private static string BuildGameStatus()
+        private static string BuildGameStatus(HashSet<string> include)
         {
             var map = Find.CurrentMap;
             var sb = new StringBuilder();
-            sb.AppendLine($"## 游戏状态 (Tick {Find.TickManager?.TicksGame ?? 0})");
+            int curTick = Find.TickManager?.TicksGame ?? 0;
 
-            if (map == null) { sb.AppendLine("当前无地图。"); return sb.ToString(); }
+            if (map == null)
+            {
+                sb.AppendLine($"## 游戏状态 (Tick {curTick})");
+                sb.AppendLine("当前无地图。");
+                return sb.ToString();
+            }
+
+            string timeStr = GameTimeHelper.CurrentTime();
+            string weather = GameContextProvider.BuildCompactWeather(map);
+            string meta = string.IsNullOrEmpty(weather)
+                ? $"{timeStr} | Tick {curTick}"
+                : $"{timeStr} | Tick {curTick} | {weather}";
+            sb.AppendLine($"## 游戏状态 ({meta})");
 
             var colonists = PawnsFinder.AllMaps_FreeColonistsSpawned;
-            sb.AppendLine($"- 殖民者: {colonists.Count} 人");
-
-            GameContextProvider.AppendEnemySummary(sb, map, omitWhenEmpty: true);
-
-            int idle = 0, sleeping = 0;
+            int idle = 0, sleeping = 0, downed = 0, drafted = 0;
             foreach (var c in colonists)
             {
                 if (c.mindState.IsIdle) idle++;
                 if (!c.Awake()) sleeping++;
+                if (c.Downed) downed++;
+                if (c.Drafted) drafted++;
             }
-            if (idle > 0) sb.AppendLine($"- 空闲: {idle} 人");
-            if (sleeping > 0) sb.AppendLine($"- 睡眠: {sleeping} 人");
 
-            return sb.ToString();
+            var popFlags = new List<string>(4);
+            if (idle > 0) popFlags.Add($"空闲{idle}");
+            if (sleeping > 0) popFlags.Add($"睡眠{sleeping}");
+            if (downed > 0) popFlags.Add($"倒地{downed}");
+            if (drafted > 0) popFlags.Add($"征召{drafted}");
+            string flagSuffix = popFlags.Count > 0 ? $"（{string.Join("，", popFlags)}）" : "";
+            sb.AppendLine($"- 殖民者: {colonists.Count} 人{flagSuffix}");
+
+            GameContextProvider.AppendEnemySummary(sb, map, omitWhenEmpty: true);
+
+            if (include.Count == 0)
+                return sb.ToString().TrimEnd();
+
+            if (include.Contains("mood"))
+            {
+                try { MoodDiagnosticsHelper.AppendCompactMoodSection(sb, map, colonists); }
+                catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 mood 状态失败: {ex.Message}"); }
+            }
+
+            if (include.Contains("resources"))
+            {
+                try { GameContextProvider.AppendCompactResources(sb, map, colonists); }
+                catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 resources 状态失败: {ex.Message}"); }
+            }
+
+            // raid 推演本身已包含有效财富与袭击点数拆解，同时指定 threat+raid 时不重复打印
+            if (include.Contains("threat") && !include.Contains("raid"))
+            {
+                try { RaidThreatEstimator.AppendContextLines(sb, map); }
+                catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 threat 状态失败: {ex.Message}"); }
+            }
+
+            if (include.Contains("alerts"))
+            {
+                try { GameContextProvider.AppendCompactAlerts(sb); }
+                catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 alerts 状态失败: {ex.Message}"); }
+            }
+
+            if (include.Contains("construction"))
+            {
+                try { Tool_ListConstruction.AppendCompactSummary(sb, map); }
+                catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 construction 状态失败: {ex.Message}"); }
+            }
+
+            if (include.Contains("colonists"))
+            {
+                try { AppendCompactColonists(sb, colonists); }
+                catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 colonists 状态失败: {ex.Message}"); }
+            }
+
+            if (include.Contains("raid"))
+            {
+                try { RaidThreatEstimator.AppendDefenseRaidReport(sb, map); }
+                catch (Exception ex) { McpLog.Warn($"[AdvanceTick] 附带 raid 状态失败: {ex.Message}"); }
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+
+        private static void AppendCompactColonists(StringBuilder sb, IReadOnlyList<Pawn> colonists)
+        {
+            if (colonists.Count == 0) return;
+            sb.AppendLine("- 殖民者明细:");
+            foreach (var c in colonists.OrderBy(p => p.thingIDNumber))
+            {
+                string name = PlainTextHelper.Strip(c.Name?.ToStringShort ?? c.LabelShortCap);
+                int hpPct = Mathf.RoundToInt((c.health?.summaryHealth?.SummaryHealthPercent ?? 1f) * 100f);
+                float bleed = c.health?.hediffSet?.BleedRateTotal ?? 0f;
+                string bleedStr = bleed > 0.05f ? $"/流血{bleed * 100f:0}%" : "";
+                string moodStr = c.needs?.mood != null ? $" 心{Mathf.RoundToInt(c.needs.mood.CurLevelPercentage * 100f)}%" : "";
+                var flags = new StringBuilder();
+                if (c.Downed) flags.Append("[倒地]");
+                if (c.Drafted) flags.Append("[征召]");
+                if (c.MentalStateDef != null) flags.Append($"[{PlainTextHelper.Strip(c.MentalStateDef.LabelCap)}]");
+                string job = c.CurJob != null ? PlainTextHelper.Strip(c.CurJob.GetReport(c)) : "空闲";
+                sb.AppendLine($"  - {name}(ID:{c.thingIDNumber}) ({c.Position.x},{c.Position.z}) 血{hpPct}%{bleedStr}{moodStr}{flags} | {job}");
+            }
         }
 
 
@@ -342,6 +436,22 @@ namespace RimWorldMCP.Tools
                     case "critical": interruptLevel = EventLevel.Critical; break;
                     default:
                         return ToolResult.Error("interrupt_level 可选值: info, warning, critical（默认 warning）");
+                }
+            }
+
+            var includeSections = new HashSet<string>(StringComparer.Ordinal);
+            if (args.Value.TryGetProperty("include", out var jInclude) && jInclude.ValueKind != JsonValueKind.Null)
+            {
+                if (jInclude.ValueKind != JsonValueKind.Array)
+                    return ToolResult.Error($"include 必须是字符串数组，可选值: {string.Join(", ", ValidIncludeSections)}");
+                foreach (var elem in jInclude.EnumerateArray())
+                {
+                    if (elem.ValueKind != JsonValueKind.String)
+                        return ToolResult.Error($"include 元素必须是字符串，可选值: {string.Join(", ", ValidIncludeSections)}");
+                    var key = (elem.GetString() ?? "").Trim().ToLowerInvariant();
+                    if (!ValidIncludeSections.Contains(key))
+                        return ToolResult.Error($"include 包含未知状态项 \"{key}\"，可选值: {string.Join(", ", ValidIncludeSections)}");
+                    includeSections.Add(key);
                 }
             }
 
@@ -424,6 +534,7 @@ namespace RimWorldMCP.Tools
                         InitialIdleIds = idleIds,
                         InitialFleeingIds = fleeingIds,
                         InterruptLevel = interruptLevel,
+                        IncludeSections = includeSections,
                     };
                 }
                 tm.CurTimeSpeed = slowMultiplier > 0f ? TimeSpeed.Normal : advanceSpeed;

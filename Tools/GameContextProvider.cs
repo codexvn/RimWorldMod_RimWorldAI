@@ -231,6 +231,115 @@ namespace RimWorldMCP
             return sb.ToString().TrimEnd();
         }
 
+        /// <summary>供 advance_tick 使用的紧凑环境摘要（室外温度 + 天气）</summary>
+        internal static string BuildCompactWeather(Map map)
+        {
+            try
+            {
+                var temp = $"{map.mapTemperature.OutdoorTemp:F0}°C";
+                var weather = map.weatherManager?.curWeather?.label;
+                return string.IsNullOrEmpty(weather) ? $"室外 {temp}" : $"室外 {temp} {weather}";
+            }
+            catch (Exception ex)
+            {
+                McpLog.Warn($"[GameContext] 读取紧凑天气失败: {ex.Message}");
+                return "";
+            }
+        }
+
+        /// <summary>供 advance_tick(include=["resources"]) 使用的紧凑食物/关键资源/电力/研究摘要</summary>
+        internal static void AppendCompactResources(StringBuilder sb, Map map, IReadOnlyList<Pawn> colonists)
+        {
+            try
+            {
+                var resParts = new List<string>();
+                int foodPortions = NativeAlertHelper.CountColonistFoodPortions(map);
+                string foodText = colonists.Count > 0
+                    ? $"食物 {foodPortions}份(约{NativeAlertHelper.CalcFoodDays(map, colonists.Count)}天)"
+                    : $"食物 {foodPortions}份";
+                resParts.Add(foodText);
+
+                var resources = map.resourceCounter?.AllCountedAmounts;
+                if (resources != null)
+                {
+                    var keyDefs = new[] { "Steel", "WoodLog", "ComponentIndustrial", "Plasteel", "Silver", "Chemfuel" };
+                    var stockItems = new List<string>();
+                    foreach (var defName in keyDefs)
+                    {
+                        foreach (var kv in resources)
+                        {
+                            if (kv.Key.defName == defName && kv.Value > 0)
+                            {
+                                stockItems.Add($"{kv.Key.label}{kv.Value}");
+                                break;
+                            }
+                        }
+                    }
+                    if (stockItems.Count > 0)
+                        resParts.Add(string.Join("/", stockItems));
+                }
+                sb.AppendLine($"- 资源: {string.Join(" | ", resParts)}");
+            }
+            catch (Exception ex) { McpLog.Warn($"[GameContext] 读取紧凑资源失败: {ex.Message}"); }
+
+            try
+            {
+                var infraParts = new List<string>();
+                var nets = map.powerNetManager?.AllNetsListForReading;
+                if (nets != null && nets.Count > 0)
+                {
+                    float gen = 0f, use = 0f, stored = 0f, storedMax = 0f;
+                    foreach (var net in nets)
+                    {
+                        foreach (var comp in net.powerComps)
+                            if (comp.PowerOutput > 0) gen += comp.PowerOutput;
+                            else if (comp.PowerOutput < 0) use += -comp.PowerOutput;
+                        foreach (var batt in net.batteryComps)
+                        { stored += batt.StoredEnergy; storedMax += batt.Props.storedEnergyMax; }
+                    }
+                    if (gen > 0f || use > 0f || storedMax > 0f)
+                    {
+                        string bal = gen >= use ? $"盈余{(gen - use) / 1000f:F1}kW" : $"赤字{(use - gen) / 1000f:F1}kW";
+                        string battStr = storedMax > 0f ? $"，储电{stored / storedMax * 100f:F0}%" : "";
+                        infraParts.Add($"电力 {gen / 1000f:F1}/{use / 1000f:F1}kW({bal}{battStr})");
+                    }
+                }
+
+                var proj = Find.ResearchManager?.GetProject();
+                infraParts.Add(proj != null
+                    ? $"研究: {proj.label}({(int)(proj.ProgressPercent * 100f)}%)"
+                    : "研究: 无");
+
+                if (infraParts.Count > 0)
+                    sb.AppendLine($"- 设施: {string.Join(" | ", infraParts)}");
+            }
+            catch (Exception ex) { McpLog.Warn($"[GameContext] 读取紧凑电力/研究失败: {ex.Message}"); }
+        }
+
+        /// <summary>供 advance_tick(include=["alerts"]) 使用的单行活跃警报摘要</summary>
+        internal static void AppendCompactAlerts(StringBuilder sb)
+        {
+            try
+            {
+                var alerts = NativeAlertHelper.GetActiveAlerts();
+                if (alerts.Count == 0)
+                {
+                    sb.AppendLine("- 活跃警报: 无");
+                    return;
+                }
+                var items = alerts
+                    .OrderByDescending(a => a.Priority)
+                    .ThenBy(a => a.Label)
+                    .Select(a =>
+                    {
+                        string prio = a.Priority switch { 2 => "!!", 1 => "!", _ => "" };
+                        return string.IsNullOrEmpty(prio) ? a.Label : $"[{prio}]{a.Label}";
+                    });
+                sb.AppendLine($"- 活跃警报: {string.Join(", ", items)}");
+            }
+            catch (Exception ex) { McpLog.Warn($"[GameContext] 读取紧凑警报失败: {ex.Message}"); }
+        }
+
         /// <summary>
         /// 按种类汇总地图上的敌方 pawn，每种给出最近个体的位置、方位与距离。
         /// 方位必须有基准点：取殖民者的平均位置代表殖民地，当前地图没有殖民者时退回地图中心并在输出中注明。
