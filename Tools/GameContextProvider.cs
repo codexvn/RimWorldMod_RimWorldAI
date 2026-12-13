@@ -71,6 +71,8 @@ namespace RimWorldMCP
             int freeColonists = colonists.Count;
             var prisoners = PawnsFinder.AllMaps_PrisonersOfColony;
             sb.AppendLine($"- 自由殖民者: {freeColonists}人 | 囚犯: {prisoners.Count}人");
+            try { MoodDiagnosticsHelper.AppendContextLine(sb, map, colonists); }
+            catch (Exception ex) { McpLog.Warn($"[GameContext] 读取心情与期望摘要失败: {ex.Message}"); }
 
             var animals = PawnsFinder.AllMaps_Spawned
                 .Where(p => p.Faction == Faction.OfPlayer && p.RaceProps.Animal).ToList();
