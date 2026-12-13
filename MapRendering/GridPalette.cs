@@ -18,11 +18,13 @@ using CombineMode = System.Drawing.Drawing2D.CombineMode;
 
 namespace RimWorldMCP.MapRendering
 {
-    /// <summary>画网格用的画布、画笔、字体与标签样式</summary>
+    /// <summary>画网格用的画布、画笔、字体与标签样式（高分辨率下按基准长边等比放大）</summary>
     internal sealed class GridPalette : IDisposable
     {
-        /// <summary>chunk 编号相对 chunk 左上角的纵向偏移，让开顶边的坐标标签</summary>
-        public const int ChunkTagOffset = 27;
+        /// <summary>字号、线宽与留白的基准长边（像素）；超过该分辨率时按比例放大，保持视觉尺寸一致</summary>
+        private const float ReferenceLongEdge = 1568f;
+        /// <summary>chunk 编号相对 chunk 左上角的基准纵向偏移，让开顶边的坐标标签</summary>
+        private const float BaseChunkTagOffset = 27f;
 
         /// <summary>每个 chunk 被细线等分的份数</summary>
         private const int SubLinesPerChunk = 4;
@@ -30,12 +32,20 @@ namespace RimWorldMCP.MapRendering
         private const int MinSubLineStepCells = 4;
         /// <summary>细线落在像素中心才能画出清晰的 1 像素</summary>
         private const float ThinLinePixelOffset = 0.5f;
-        /// <summary>标签相对画面边缘和所属网格线的偏移（像素）</summary>
-        private const float LabelOffset = 3f;
-        /// <summary>标签文字在底色块内的左右与上下留白（像素）</summary>
-        private const float LabelPaddingX = 3f, LabelPaddingY = 1f;
-        /// <summary>图例画在左下角，距左边缘与底边各留出的像素</summary>
-        private const float HeaderOffsetX = 4f, HeaderOffsetFromBottom = 22f;
+        /// <summary>标签相对画面边缘和所属网格线的基准偏移（像素）</summary>
+        private const float BaseLabelOffset = 3f;
+        /// <summary>标签文字在底色块内的左右与上下基准留白（像素）</summary>
+        private const float BaseLabelPaddingX = 3f, BaseLabelPaddingY = 1f;
+        /// <summary>图例画在左下角，距左边缘与底边各留出的基准像素</summary>
+        private const float BaseHeaderOffsetX = 4f, BaseHeaderOffsetFromBottom = 22f;
+
+        public static float ComputeScale(int width, int height)
+            => Math.Max(1f, Math.Max(width, height) / ReferenceLongEdge);
+
+        /// <summary>当前图像相对基准长边的视觉缩放倍数（>= 1）</summary>
+        public float Scale => _scale;
+        /// <summary>按当前分辨率换算后的 chunk 编号纵向偏移</summary>
+        public float ChunkTagOffset => BaseChunkTagOffset * _scale;
 
         private enum LineKind { Chunk, Sub, Cell }
         private enum LabelKind { Coordinate, Sub, Chunk, Header }
@@ -47,20 +57,22 @@ namespace RimWorldMCP.MapRendering
         private readonly struct GridAxis
         {
             private readonly int _width, _height;
+            private readonly float _labelOffset;
 
-            private GridAxis(string name, bool vertical, int width, int height)
+            private GridAxis(string name, bool vertical, int width, int height, float labelOffset)
             {
                 Name = name;
                 Vertical = vertical;
                 _width = width;
                 _height = height;
+                _labelOffset = labelOffset;
             }
 
             public string Name { get; }
             public bool Vertical { get; }
 
-            public static GridAxis X(int width, int height) => new GridAxis("x", vertical: true, width, height);
-            public static GridAxis Z(int width, int height) => new GridAxis("z", vertical: false, width, height);
+            public static GridAxis X(int width, int height, float labelOffset) => new GridAxis("x", vertical: true, width, height, labelOffset);
+            public static GridAxis Z(int width, int height, float labelOffset) => new GridAxis("z", vertical: false, width, height, labelOffset);
 
             /// <summary>落在像素 pixel 上的那条网格线的两个端点，横贯整个画面</summary>
             public (PointF Start, PointF End) LineAt(float pixel) => Vertical
@@ -69,12 +81,16 @@ namespace RimWorldMCP.MapRendering
 
             /// <summary>这条线的标签的绘制原点，贴着画面边缘、紧挨着这条线</summary>
             public PointF LabelOriginAt(float pixel) => Vertical
-                ? new PointF(pixel + LabelOffset, LabelOffset)
-                : new PointF(LabelOffset, pixel + LabelOffset);
+                ? new PointF(pixel + _labelOffset, _labelOffset)
+                : new PointF(_labelOffset, pixel + _labelOffset);
         }
 
         private readonly Graphics _graphics;
         private readonly int _width, _height;
+        private readonly float _scale;
+        private readonly float _labelOffset;
+        private readonly float _labelPaddingX, _labelPaddingY;
+        private readonly float _headerOffsetX, _headerOffsetFromBottom;
         private readonly bool _drawCellLines;
         private readonly Font _coordFont;
         private readonly Font _subFont;
@@ -94,6 +110,12 @@ namespace RimWorldMCP.MapRendering
         {
             _width = image.Width;
             _height = image.Height;
+            _scale = ComputeScale(_width, _height);
+            _labelOffset = BaseLabelOffset * _scale;
+            _labelPaddingX = BaseLabelPaddingX * _scale;
+            _labelPaddingY = BaseLabelPaddingY * _scale;
+            _headerOffsetX = BaseHeaderOffsetX * _scale;
+            _headerOffsetFromBottom = BaseHeaderOffsetFromBottom * _scale;
             _drawCellLines = drawCellLines;
             try
             {
@@ -102,13 +124,13 @@ namespace RimWorldMCP.MapRendering
                 _graphics = Graphics.FromImage(image);
                 _graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 _graphics.SmoothingMode = SmoothingMode.None;
-                _coordFont = new Font("Consolas", 15, FontStyle.Bold, GraphicsUnit.Pixel);
-                _subFont = new Font("Consolas", 13, FontStyle.Bold, GraphicsUnit.Pixel);
-                _headerFont = new Font("Consolas", 14, FontStyle.Bold, GraphicsUnit.Pixel);
+                _coordFont = new Font("Consolas", 15f * _scale, FontStyle.Bold, GraphicsUnit.Pixel);
+                _subFont = new Font("Consolas", 13f * _scale, FontStyle.Bold, GraphicsUnit.Pixel);
+                _headerFont = new Font("Consolas", 14f * _scale, FontStyle.Bold, GraphicsUnit.Pixel);
                 // 降低网格线不透明度，避免暗场景与中远景被亮白/强黄网格线糊住地图细节
-                _chunkPen = new Pen(SdColor.FromArgb(165, 255, 235, 60), 1.5f);
-                _subPen = new Pen(SdColor.FromArgb(58, 255, 255, 255), 1f);
-                _cellPen = new Pen(SdColor.FromArgb(36, 255, 255, 255), 1f);
+                _chunkPen = new Pen(SdColor.FromArgb(165, 255, 235, 60), 1.5f * _scale);
+                _subPen = new Pen(SdColor.FromArgb(58, 255, 255, 255), 1f * _scale);
+                _cellPen = new Pen(SdColor.FromArgb(36, 255, 255, 255), 1f * _scale);
                 _coordBrush = new SolidBrush(SdColor.White);
                 _chunkBrush = new SolidBrush(SdColor.FromArgb(255, 255, 235, 60));
                 _headerBrush = new SolidBrush(SdColor.FromArgb(255, 0, 255, 255));
@@ -133,11 +155,11 @@ namespace RimWorldMCP.MapRendering
 
         /// <summary>收集 X 轴的网格线与标签（竖线，标签贴着画面顶边）</summary>
         public void DrawXAxis(Func<int, float> toPixel, int first, int last, int chunkSize)
-            => CollectAxis(GridAxis.X(_width, _height), toPixel, first, last, chunkSize);
+            => CollectAxis(GridAxis.X(_width, _height, _labelOffset), toPixel, first, last, chunkSize);
 
         /// <summary>收集 Z 轴的网格线与标签（横线，标签贴着画面左边界）</summary>
         public void DrawZAxis(Func<int, float> toPixel, int first, int last, int chunkSize)
-            => CollectAxis(GridAxis.Z(_width, _height), toPixel, first, last, chunkSize);
+            => CollectAxis(GridAxis.Z(_width, _height, _labelOffset), toPixel, first, last, chunkSize);
 
         /// <summary>
         /// 按层级顺序落笔：先画每格细线 → 子分区线 → chunk 粗线，最后把所有坐标标签压在线之上，
@@ -191,7 +213,7 @@ namespace RimWorldMCP.MapRendering
 
         /// <summary>左下角的图例。调用前先 ResetClip，让它盖在线之上</summary>
         public void DrawHeader(string text)
-            => DrawLabel(LabelKind.Header, text, new PointF(HeaderOffsetX, _height - HeaderOffsetFromBottom));
+            => DrawLabel(LabelKind.Header, text, new PointF(_headerOffsetX, _height - _headerOffsetFromBottom));
 
         public void ResetClip() => _graphics.ResetClip();
 
@@ -245,8 +267,8 @@ namespace RimWorldMCP.MapRendering
             var brush = kind == LabelKind.Chunk ? _chunkBrush : kind == LabelKind.Header ? _headerBrush : _coordBrush;
             var size = _graphics.MeasureString(text, font, PointF.Empty, format);
             _graphics.FillRectangle(_background, origin.X, origin.Y,
-                size.Width + 2 * LabelPaddingX, size.Height + 2 * LabelPaddingY);
-            _graphics.DrawString(text, font, brush, origin.X + LabelPaddingX, origin.Y + LabelPaddingY, format);
+                size.Width + 2f * _labelPaddingX, size.Height + 2f * _labelPaddingY);
+            _graphics.DrawString(text, font, brush, origin.X + _labelPaddingX, origin.Y + _labelPaddingY, format);
         }
     }
 }

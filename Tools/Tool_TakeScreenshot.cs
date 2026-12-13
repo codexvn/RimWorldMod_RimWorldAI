@@ -23,7 +23,7 @@ namespace RimWorldMCP.Tools
         private const int BusyWaitTimeoutMs = 30000;
 
         public string Name => "take_screenshot";
-        public string Description => "截取游戏原生画面，窗口、选中框等界面元素照常入图。结果内联缩放后的 JPEG 图像（长边不超过 1568px），文本同时返回 JPEG 文件的绝对路径，文件 48 小时后自动清理。不传坐标：截取当前视野，镜头不动。传 pos_x/end_x（可选 pos_y/end_y）：镜头移到该范围取景，截完复原。默认叠加坐标网格：线精确压在地图坐标边界上，chunk 边界为粗线并标注坐标与 chunk 编号，放大到足够清晰时每格画细线，线和标签避开窗口。传 grid=false 关闭网格。坐标范围为闭区间。";
+        public string Description => "截取游戏原生画面，窗口、选中框等界面元素照常入图。结果内联原分辨率 JPEG 图像，文本同时返回 JPEG 文件的绝对路径，文件 48 小时后自动清理。不传坐标：截取当前视野，镜头不动。传 pos_x/end_x（可选 pos_y/end_y）：镜头移到该范围取景，截完复原。默认叠加坐标网格：线精确压在地图坐标边界上，chunk 边界为粗线并标注坐标与 chunk 编号，放大到足够清晰时每格画细线，线和标签避开窗口。传 grid=false 关闭网格。坐标范围为闭区间。";
 
         public JsonElement InputSchema => JsonSerializer.SerializeToElement(new
         {

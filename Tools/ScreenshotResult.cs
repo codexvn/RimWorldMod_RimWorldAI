@@ -8,7 +8,7 @@ using Bitmap = System.Drawing.Bitmap;
 namespace RimWorldMCP.Tools
 {
     /// <summary>
-    /// 把搬进临时目录的截图加工成工具结果：缩小、按需叠加坐标网格、编码为 JPEG 存盘，
+    /// 把搬进临时目录的截图加工成工具结果：按原分辨率加载、按需叠加坐标网格、编码为 JPEG 存盘，
     /// 文本写出文件的绝对路径、可见范围与注意事项。在线程池上执行。
     /// </summary>
     internal static class ScreenshotResult
@@ -20,7 +20,7 @@ namespace RimWorldMCP.Tools
             var resultPath = Path.ChangeExtension(path, ".jpg");
             try
             {
-                using var image = ScreenshotImage.LoadScaled(path);
+                using var image = ScreenshotImage.Load(path);
                 if (gridDrawn)
                     ScreenshotGrid.Draw(image, view);
 
