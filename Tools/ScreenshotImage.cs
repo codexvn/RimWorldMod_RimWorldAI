@@ -14,7 +14,7 @@ namespace RimWorldMCP.Tools
     {
         /// <summary>内联图像的长边上限，对齐主流视觉模型的下采样尺寸</summary>
         private const int MaxInlineImageEdge = 1568;
-        private const long InlineJpegQuality = 80L;
+        private const long InlineJpegQuality = 88L;
 
         /// <summary>加载截图并等比缩小到内联尺寸上限内，后续的画线与编码都在这张图上进行</summary>
         public static Bitmap LoadScaled(string path)

@@ -75,10 +75,16 @@ namespace RimWorldMCP.Harmony
             Interlocked.Increment(ref _criticalSeq);
         }
 
-        /// <summary>原版 AlertPriority 为 Critical，但属于易抖动或非即时致命状态的警报，降级为 Warning 避免反复强停</summary>
+        /// <summary>原版 AlertPriority 为 High/Critical，但属于心情波动期高频抖动警报，降级为 Info（不打断默认 warning 阈值推进与慢速待机，仍随期间事件返回）</summary>
+        private static readonly HashSet<string> InfoDowngradedAlerts = new(StringComparer.Ordinal)
+        {
+            "Alert_MinorBreakRisk",
+            "Alert_MajorOrExtremeBreakRisk",
+        };
+
+        /// <summary>原版 AlertPriority 为 Critical，但属于非即时致命状态的警报，降级为 Warning 避免慢速待机反复强停</summary>
         private static readonly HashSet<string> DowngradedCriticalAlerts = new(StringComparer.Ordinal)
         {
-            "Alert_MajorOrExtremeBreakRisk",
             "Alert_DisallowedBuildingInsideMonument",
             "Alert_ImmobileCaravan",
         };
@@ -163,8 +169,13 @@ namespace RimWorldMCP.Harmony
                         _ => EventLevel.Info  // 正面, 事件, 来人, 成长, 任务, 仪式成功
                     };
                 case NotificationType.Message:
-                    if (!string.IsNullOrEmpty(alertKey) && DowngradedCriticalAlerts.Contains(alertKey))
-                        return EventLevel.Warning;
+                    if (!string.IsNullOrEmpty(alertKey))
+                    {
+                        if (InfoDowngradedAlerts.Contains(alertKey))
+                            return EventLevel.Info;
+                        if (DowngradedCriticalAlerts.Contains(alertKey))
+                            return EventLevel.Warning;
+                    }
                     return dangerLabel switch
                     {
                         "大威胁" or "小威胁" or "角色死亡" or "健康事件" or "负面" or "游戏减速" or "被困-紧急" or "被困" => EventLevel.Critical,
@@ -172,8 +183,13 @@ namespace RimWorldMCP.Harmony
                         _ => EventLevel.Info  // 事件, 正面, 完成, 状态解除
                     };
                 case NotificationType.AlertStart:
-                    if (priority == 2 && !string.IsNullOrEmpty(alertKey) && DowngradedCriticalAlerts.Contains(alertKey))
-                        return EventLevel.Warning;
+                    if (!string.IsNullOrEmpty(alertKey))
+                    {
+                        if (InfoDowngradedAlerts.Contains(alertKey))
+                            return EventLevel.Info;
+                        if (priority == 2 && DowngradedCriticalAlerts.Contains(alertKey))
+                            return EventLevel.Warning;
+                    }
                     return priority switch
                     {
                         2 => EventLevel.Critical,   // RimWorld AlertPriority.Critical

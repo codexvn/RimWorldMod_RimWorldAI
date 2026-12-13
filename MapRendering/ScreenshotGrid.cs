@@ -9,8 +9,8 @@ namespace RimWorldMCP.MapRendering
     /// </summary>
     internal static class ScreenshotGrid
     {
-        /// <summary>每格像素数达到该值才画每格细线，再密就看不清了</summary>
-        private const int MinPixelsPerCellLine = 12;
+        /// <summary>每格像素数达到该值才画每格细线；中远景低于此值只画 chunk 与子分区线，避免细线过密形成遮挡网</summary>
+        private const int MinPixelsPerCellLine = 28;
         /// <summary>chunk 编号相对 chunk 左上角的横向偏移（像素），让开网格线</summary>
         private const float ChunkTagIndentX = 4f;
         /// <summary>
@@ -38,6 +38,7 @@ namespace RimWorldMCP.MapRendering
             palette.ExcludeWindows(view.WindowRects);
             palette.DrawXAxis(x => mapping.ToPixelX(x, width), firstX, lastX, view.ChunkWidth);
             palette.DrawZAxis(z => mapping.ToPixelY(z, height), firstZ, lastZ, view.ChunkHeight);
+            palette.FlushAxes();
 
             // 只给左上角落在图内的 chunk 标编号，边缘处只露出一部分的 chunk 不标，避免编号互相重叠
             for (int col = firstX / view.ChunkWidth; col <= lastX / view.ChunkWidth; col++)

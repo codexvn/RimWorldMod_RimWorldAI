@@ -86,6 +86,8 @@ namespace RimWorldMCP.MapRendering
         private readonly SolidBrush _chunkBrush;
         private readonly SolidBrush _headerBrush;
         private readonly SolidBrush _background;
+        private readonly List<(LineKind Kind, PointF Start, PointF End)> _pendingLines = new();
+        private readonly List<(LabelKind Kind, string Text, PointF Origin)> _pendingLabels = new();
         private bool _resourcesReady;
 
         public GridPalette(Bitmap image, bool drawCellLines)
@@ -101,15 +103,16 @@ namespace RimWorldMCP.MapRendering
                 _graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 _graphics.SmoothingMode = SmoothingMode.None;
                 _coordFont = new Font("Consolas", 15, FontStyle.Bold, GraphicsUnit.Pixel);
-                _subFont = new Font("Consolas", 12, FontStyle.Regular, GraphicsUnit.Pixel);
+                _subFont = new Font("Consolas", 13, FontStyle.Bold, GraphicsUnit.Pixel);
                 _headerFont = new Font("Consolas", 14, FontStyle.Bold, GraphicsUnit.Pixel);
-                _chunkPen = new Pen(SdColor.FromArgb(230, 255, 235, 60), 2f);
-                _subPen = new Pen(SdColor.FromArgb(120, 255, 255, 255), 1f);
-                _cellPen = new Pen(SdColor.FromArgb(70, 255, 255, 255), 1f);
+                // 降低网格线不透明度，避免暗场景与中远景被亮白/强黄网格线糊住地图细节
+                _chunkPen = new Pen(SdColor.FromArgb(165, 255, 235, 60), 1.5f);
+                _subPen = new Pen(SdColor.FromArgb(58, 255, 255, 255), 1f);
+                _cellPen = new Pen(SdColor.FromArgb(36, 255, 255, 255), 1f);
                 _coordBrush = new SolidBrush(SdColor.White);
                 _chunkBrush = new SolidBrush(SdColor.FromArgb(255, 255, 235, 60));
                 _headerBrush = new SolidBrush(SdColor.FromArgb(255, 0, 255, 255));
-                _background = new SolidBrush(SdColor.FromArgb(175, 0, 0, 0));
+                _background = new SolidBrush(SdColor.FromArgb(205, 0, 0, 0));
                 _resourcesReady = true;
             }
             finally
@@ -128,19 +131,44 @@ namespace RimWorldMCP.MapRendering
             _graphics.SetClip(clip, CombineMode.Replace);
         }
 
-        /// <summary>画 X 轴的网格线：竖线，标签贴着画面顶边</summary>
+        /// <summary>收集 X 轴的网格线与标签（竖线，标签贴着画面顶边）</summary>
         public void DrawXAxis(Func<int, float> toPixel, int first, int last, int chunkSize)
-            => DrawAxis(GridAxis.X(_width, _height), toPixel, first, last, chunkSize);
+            => CollectAxis(GridAxis.X(_width, _height), toPixel, first, last, chunkSize);
 
-        /// <summary>画 Z 轴的网格线：横线，标签贴着画面左边界</summary>
+        /// <summary>收集 Z 轴的网格线与标签（横线，标签贴着画面左边界）</summary>
         public void DrawZAxis(Func<int, float> toPixel, int first, int last, int chunkSize)
-            => DrawAxis(GridAxis.Z(_width, _height), toPixel, first, last, chunkSize);
+            => CollectAxis(GridAxis.Z(_width, _height), toPixel, first, last, chunkSize);
 
         /// <summary>
-        /// 沿一个坐标轴画出可见范围内的全部网格线。
+        /// 按层级顺序落笔：先画每格细线 → 子分区线 → chunk 粗线，最后把所有坐标标签压在线之上，
+        /// 防止细线盖掉 chunk 边界，也防止另一轴的网格线横穿坐标文字。
+        /// </summary>
+        public void FlushAxes()
+        {
+            DrawLinesOfKind(LineKind.Cell);
+            DrawLinesOfKind(LineKind.Sub);
+            DrawLinesOfKind(LineKind.Chunk);
+            foreach (var item in _pendingLabels)
+                DrawLabel(item.Kind, item.Text, item.Origin);
+            _pendingLines.Clear();
+            _pendingLabels.Clear();
+        }
+
+        private void DrawLinesOfKind(LineKind kind)
+        {
+            var pen = LinePen(kind);
+            for (int i = 0; i < _pendingLines.Count; i++)
+            {
+                if (_pendingLines[i].Kind == kind)
+                    _graphics.DrawLine(pen, _pendingLines[i].Start, _pendingLines[i].End);
+            }
+        }
+
+        /// <summary>
+        /// 沿一个坐标轴收集可见范围内的全部网格线与坐标标签。
         /// 细线落在像素中心才能画出清晰的 1 像素。
         /// </summary>
-        private void DrawAxis(GridAxis axis, Func<int, float> toPixel, int first, int last, int chunkSize)
+        private void CollectAxis(GridAxis axis, Func<int, float> toPixel, int first, int last, int chunkSize)
         {
             int step = Math.Max(MinSubLineStepCells, chunkSize / SubLinesPerChunk);
             for (int coordinate = first; coordinate <= last; coordinate++)
@@ -149,12 +177,12 @@ namespace RimWorldMCP.MapRendering
                 float pixel = (float)Math.Round(toPixel(coordinate))
                     + (line == LineKind.Chunk ? 0f : ThinLinePixelOffset);
                 var (start, end) = axis.LineAt(pixel);
-                _graphics.DrawLine(LinePen(line), start, end);
+                _pendingLines.Add((line, start, end));
 
                 if (label == LabelKind.Coordinate)
-                    DrawLabel(LabelKind.Coordinate, axis.Name + coordinate, axis.LabelOriginAt(pixel));
+                    _pendingLabels.Add((LabelKind.Coordinate, axis.Name + coordinate, axis.LabelOriginAt(pixel)));
                 else if (label == LabelKind.Sub)
-                    DrawLabel(LabelKind.Sub, coordinate.ToString(), axis.LabelOriginAt(pixel));
+                    _pendingLabels.Add((LabelKind.Sub, coordinate.ToString(), axis.LabelOriginAt(pixel)));
             }
         }
 
