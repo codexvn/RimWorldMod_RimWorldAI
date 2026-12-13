@@ -10,10 +10,10 @@ namespace RimWorldMCP.Tools
 {
     public static class CameraHelper
     {
-        private const float MaxZoomOut = 45f;
-        private const float MinZoomIn = 25f;
+        private const float MaxZoomOut = 28f;
+        private const float MinZoomIn = 15f;
 
-        /// <summary>移动到区域中心，自动缩放到舒适视野（12~45 格）</summary>
+        /// <summary>移动到区域中心，自动缩放到舒适视野（15~28）</summary>
         public static async Task MoveToRange(int minX, int minZ, int maxX, int maxZ)
         {
             await McpCommandQueue.DispatchAsync<object?>(() =>
@@ -29,9 +29,9 @@ namespace RimWorldMCP.Tools
                 float rectW = (maxX - minX + 1);
                 float rectH = (maxZ - minZ + 1);
 
-                // 加 30% 留白，计算能舒适容纳目标区域的缩格大小
-                float needSizeW = (rectW * 1.3f) / (2f * aspect);
-                float needSizeH = (rectH * 1.3f) / 2f;
+                // 加 15% 留白，计算能舒适容纳目标区域的缩放大小
+                float needSizeW = (rectW * 1.15f) / (2f * aspect);
+                float needSizeH = (rectH * 1.15f) / 2f;
                 float needSize = Mathf.Max(needSizeW, needSizeH);
                 float idealSize = Mathf.Clamp(needSize, MinZoomIn, MaxZoomOut);
                 float curSize = driver.RootSize;
@@ -64,7 +64,7 @@ namespace RimWorldMCP.Tools
         private static double _noColonistVisibleSince;
         private const double AutoTrackCheckIntervalSec = 2.0;
         private const double AutoTrackTriggerDelaySec = 1.0;
-        private const float ClusterDistance = 20f;
+        private const float ClusterDistance = 14f;
 
         /// <summary>
         /// 每帧由 GameComponentUpdate 末尾调用。战斗时持续追踪战斗集群；
